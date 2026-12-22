@@ -341,3 +341,58 @@ touch, and it converts the tool's worst first impression into the moment it demo
 care the rest of the codebase already shows. The error path is the only place this project
 currently breaks its own documented contract, and it breaks on the most common failure there
 is.
+
+---
+
+## Appendix A — post-publication verification pass
+
+Same date, after PR #1 opened. Everything below was re-checked against the live repository
+rather than carried over from the first pass.
+
+### A.1 The review's own findings still hold
+
+Re-confirmed on `main` @ `8a6be90`:
+
+- `PyBridge.py` contains **no** `ImportError` guard and no traceback handling
+  (§2.1 is unmitigated).
+- `.cursor/production-readiness-plan.md` is still the repository's largest file at
+  81,920 bytes (§4.1).
+- `samples/test-tone-a-minor-120bpm.wav` is still 1,058,444 bytes, and a search for
+  `samples` across `tests/*.py` and `tests/*.sh` returns **zero** references (§4.2).
+- No `.gitattributes` (§4.4).
+- `git tag` and `gh release list` are both empty (§4.3).
+- Two commit identities remain in history: `Novrus Shehaj <…@users.noreply.github.com>` and
+  `NovrusShehaj <Novrusshehaj2016@gmail.com>` (§4.4).
+- §2.3 holds exactly as written: `--help` names 4 variables, the README's env table names 5,
+  and `KEY_BPM_MAX_DURATION_SEC` / `KEY_BPM_MIN_DURATION_SEC` appear in the limits table but
+  in neither reference.
+
+### A.2 One correction
+
+**§2.3 understates the env-var gap.** `src/main.cpp:20-25` documents five variables, not four:
+`KEY_BPM_PYTHON`, `KEY_BPM_BRIDGE`, `KEY_BPM_TIMEOUT_SEC`, `KEY_BPM_MAX_BYTES`, `KEYBPM_DEBUG`.
+The README's table (`README.md:109-113`) lists the same five. So `--help` and the reference
+table agree with each other, and **both are missing the same two duration overrides** that the
+limits table at `README.md:99-100` points at. That is a slightly better story than divergence
+and a slightly worse one than the original text implied: the omission is systematic rather
+than a doc-drift accident, and it will not be caught by anyone reading the two references
+side by side.
+
+### A.3 CI status on this branch
+
+Run `51189394308` ("docs: design and implementation review for v0.1") — **completed, success**.
+All jobs passed: Python unit tests on 3.10/3.11/3.12, configure and build, integration test,
+macOS pytest + build, and the ASan+UBSan stubs job.
+
+Two annotations worth recording, neither blocking:
+
+- **Node.js 20 deprecation** on `actions/checkout@v4` and `actions/setup-python@v5`, forced onto
+  Node 24 by the runner. Worth bumping both in the next CI touch.
+- **macOS arm64 capacity warnings** in the queue. Transient, but it is the reason the macOS job
+  is the slowest of the five and the one most likely to be retried.
+
+### A.4 What this changes
+
+Nothing in the roadmap. The scorecard, the two P0 findings, and the ordering in §6 stand. Item 1
+is still the one to do first, and the appendix adds one small chore to item 12: bump the pinned
+GitHub Actions in `.github/workflows/ci.yml` while `.gitattributes` is being added.
