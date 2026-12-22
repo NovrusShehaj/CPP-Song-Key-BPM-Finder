@@ -380,9 +380,9 @@ side by side.
 
 ### A.3 CI status on this branch
 
-Run `51189394308` ("docs: design and implementation review for v0.1") — **completed, success**.
-All jobs passed: Python unit tests on 3.10/3.11/3.12, configure and build, integration test,
-macOS pytest + build, and the ASan+UBSan stubs job.
+Run `51189677737`, on the pushed head `46774dd` — **completed, success**. All jobs passed:
+Python unit tests on 3.10/3.11/3.12, configure and build, integration test, macOS pytest +
+build, and the ASan/UBSan stubs job. GitGuardian's security check passes; CodeRabbit skipped.
 
 Two annotations worth recording, neither blocking:
 
