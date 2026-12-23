@@ -357,6 +357,142 @@ def test_error_code_is_available_under_debug(keybpm_binary: Path, tmp_path: Path
 
 
 @pytest.mark.requires_binary
+def test_child_dying_by_signal_is_reported(keybpm_binary: Path, tmp_path: Path):
+    """A child killed by a signal must produce one Error: line naming the signal.
+
+    This drives the WIFSIGNALED branch in bridge_runner.cpp, which no test
+    reached before: the stub's `signal` mode kills its own process, so the
+    runner sees a terminated-not-exited child rather than an exit status.
+    """
+    audio = write_wav(tmp_path / "signaled.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_FAKE_MODE": "signal"},
+    )
+    assert result.returncode == 1
+    error_lines = [line for line in result.stderr.splitlines() if line.startswith("Error:")]
+    assert len(error_lines) == 1
+    assert "terminated by signal" in result.stderr
+    # The signal number is part of the message; SIGKILL is 9 on Linux.
+    assert "9" in result.stderr
+    assert result.stdout.strip() == ""
+
+
+@pytest.mark.requires_binary
+def test_sigterm_forwards_to_child(keybpm_binary: Path, tmp_path: Path):
+    """SIGTERM reaches the child and the runner exits non-zero.
+
+    bridge_runner.cpp installs a SIGTERM handler alongside SIGINT and restores
+    it on every exit path. Only SIGINT had a test, so the handler was real code
+    with no evidence behind it.
+    """
+    audio = write_wav(tmp_path / "sigterm.wav", duration=3.0, freqs=(220.0,), kick=False)
+    env = _stub_env(
+        {
+            "KEY_BPM_FAKE_MODE": "sleep",
+            "KEY_BPM_FAKE_SLEEP": "20",
+            "KEY_BPM_TIMEOUT_SEC": "15",
+        }
+    )
+    proc = subprocess.Popen(
+        [str(keybpm_binary), "--json", str(audio)],
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        env=env,
+    )
+    time.sleep(0.4)
+    proc.send_signal(signal.SIGTERM)
+    try:
+        _stdout, stderr = proc.communicate(timeout=10)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        raise
+    # The runner must not hang and must not exit 0. Beyond that, the message
+    # has to say what happened: the child was terminated by a signal, or the
+    # runner's own timeout fired while waiting. An unrelated crash would
+    # satisfy "returncode != 0" alone, so the text is the actual evidence.
+    assert proc.returncode != 0
+    assert "timed out" in stderr or "terminated by signal" in stderr
+
+
+@pytest.mark.requires_binary
+def test_cpp_size_cap_rejects_before_spawning_python(keybpm_binary: Path, tmp_path: Path):
+    """KEY_BPM_MAX_BYTES is enforced in C++, before any interpreter runs.
+
+    The Python-side cap had a test; the C++ half did not, so the dual
+    enforcement was only half-checked. This proves the C++ path rejects an
+    oversized file itself, and that the stub never runs.
+    """
+    audio = write_wav(tmp_path / "oversize.wav", duration=3.0, freqs=(220.0,), kick=False)
+    assert audio.stat().st_size > 512, "fixture must exceed the cap for this test to mean anything"
+
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_MAX_BYTES": "512"},
+    )
+    assert result.returncode == 1
+    error_lines = [line for line in result.stderr.splitlines() if line.startswith("Error:")]
+    assert len(error_lines) == 1
+    assert "exceeds size limit" in result.stderr
+    assert "512" in result.stderr
+    assert result.stdout.strip() == ""
+
+
+@pytest.mark.requires_binary
+def test_cpp_size_cap_at_the_limit_is_accepted(keybpm_binary: Path, tmp_path: Path):
+    """The cap is `size > limit`, so a file exactly at the limit must pass.
+
+    Pins the boundary. An off-by-one to `>=` would fail here while still
+    passing every "too big is rejected" test.
+    """
+    audio = write_wav(tmp_path / "exact.wav", duration=3.0, freqs=(220.0,), kick=False)
+    size = audio.stat().st_size
+    result = _run_binary(keybpm_binary, ["--json", str(audio)], {"KEY_BPM_MAX_BYTES": str(size)})
+    assert result.returncode == 0, result.stderr
+    assert json.loads(result.stdout)["key"] == "A minor"
+
+
+@pytest.mark.requires_binary
+def test_json_schema_is_complete_through_the_binary(keybpm_binary: Path, tmp_path: Path):
+    """Every documented field must survive the trip through the binary.
+
+    The Python-level tests assert these fields on analyze_audio()'s return
+    value. Nothing proved the runner passes them through, and the README's
+    field table is a promise about stdout, not about a dict.
+    """
+    audio = write_wav(tmp_path / "schema.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(keybpm_binary, ["--json", str(audio)])
+    assert result.returncode == 0, result.stderr
+    payload = json.loads(result.stdout)
+
+    documented = {
+        "ok",
+        "bpm",
+        "bpm_candidates",
+        "bpm_confidence",
+        "key",
+        "alternate_key",
+        "key_score",
+        "key_confidence",
+        "sample_rate",
+        "analysis_sample_rate",
+        "duration_seconds",
+    }
+    missing = documented - payload.keys()
+    assert not missing, f"documented JSON fields missing from stdout: {sorted(missing)}"
+
+    assert payload["ok"] is True
+    assert payload["key"] == "A minor"
+    assert payload["alternate_key"] == "C major"
+    assert isinstance(payload["bpm_candidates"], list) and payload["bpm_candidates"]
+    assert payload["key_score"] > 0
+    assert payload["analysis_sample_rate"] == 22050
+
+
+@pytest.mark.requires_binary
 def test_sigint_forwards_to_child(keybpm_binary: Path, tmp_path: Path):
     audio = write_wav(tmp_path / "sigint.wav", duration=3.0, freqs=(220.0,), kick=False)
     env = _stub_env(
@@ -380,9 +516,9 @@ def test_sigint_forwards_to_child(keybpm_binary: Path, tmp_path: Path):
     except subprocess.TimeoutExpired:
         proc.kill()
         raise
+    # Was: returncode != 0 or "signal" in stderr or returncode in (1, 130, -SIGINT).
+    # The first clause alone passed when the binary crashed for an unrelated
+    # reason, so the test proved only that something went wrong. Require the
+    # message to explain it instead.
     assert proc.returncode != 0
-    assert (
-        "timed out" in stderr
-        or "signal" in stderr
-        or proc.returncode in (1, 130, -signal.SIGINT)
-    )
+    assert "timed out" in stderr or "terminated by signal" in stderr

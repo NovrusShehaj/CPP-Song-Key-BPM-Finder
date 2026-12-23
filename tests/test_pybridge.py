@@ -106,6 +106,52 @@ def test_confidence_label_thresholds(confidence: float, label: str):
     assert PyBridge._confidence_label(confidence) == label
 
 
+def test_parabolic_peak_offset_signs_toward_the_higher_neighbour():
+    """Pin the sign convention, which is easy to invert when reading the code.
+
+    With y0 at -1, y1 the peak at 0 and y2 at +1, a higher right neighbour
+    (y2 > y0) puts the vertex right of centre, so the offset is positive, and
+    the reverse is negative. Both directions are asserted so a sign flip in
+    the formula fails here rather than quietly skewing every refined tempo.
+    """
+    assert PyBridge._parabolic_peak_offset(0.2, 1.0, 0.8) == pytest.approx(0.3)
+    assert PyBridge._parabolic_peak_offset(0.8, 1.0, 0.2) == pytest.approx(-0.3)
+
+
+def test_parabolic_peak_offset_flat_denominator_returns_zero():
+    """y0 - 2*y1 + y2 == 0 is a division by near-zero; the guard must hold.
+
+    A collinear triple has no curvature to interpolate, so the offset is 0
+    rather than a garbage or inf value that would move the tempo.
+    """
+    assert PyBridge._parabolic_peak_offset(1.0, 1.0, 1.0) == 0.0
+    assert PyBridge._parabolic_peak_offset(0.5, 1.0, 1.5) == 0.0
+
+
+def test_parabolic_peak_offset_clamps_a_shift_of_a_whole_bin():
+    """|delta| >= 1 means the vertex left the three-point window; keep the peak."""
+    assert PyBridge._parabolic_peak_offset(0.0, 1.0, 3.0) == 0.0
+    assert PyBridge._parabolic_peak_offset(3.0, 1.0, 0.0) == 0.0
+
+
+def test_probe_native_returns_none_pair_for_undecodable_input(tmp_path: Path):
+    """The fallback must not raise: callers treat (None, None) as "unknown".
+
+    analyze_audio() uses this to decide whether a header-based duration check
+    can run at all. An exception here would abort analysis on a file that
+    librosa could still decode.
+    """
+    junk = tmp_path / "not-audio.wav"
+    junk.write_bytes(b"RIFF\x00\x00\x00\x00WAVE")
+    assert PyBridge._probe_native(junk) == (None, None)
+
+
+def test_probe_native_reads_rate_and_duration_for_a_real_wav(am_120_wav: Path):
+    rate, duration = PyBridge._probe_native(am_120_wav)
+    assert rate is not None and rate > 0
+    assert duration is not None and duration > 0
+
+
 def test_format_human_readable_includes_all_fields_and_the_unvalidated_caveat():
     result = {
         "bpm": 120.0,
