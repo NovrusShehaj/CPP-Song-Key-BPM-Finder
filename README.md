@@ -110,6 +110,8 @@ Non-regular files (directories, FIFOs, devices) are rejected before decode.
 | `KEY_BPM_BRIDGE` | Override path to `PyBridge.py` |
 | `KEY_BPM_TIMEOUT_SEC` | Child timeout |
 | `KEY_BPM_MAX_BYTES` | File-size cap (C++ and Python) |
+| `KEY_BPM_MAX_DURATION_SEC` | Analyzed duration cap (Python-side) |
+| `KEY_BPM_MIN_DURATION_SEC` | Minimum duration (Python-side) |
 | `KEYBPM_DEBUG` | Extra timings and paths on stderr |
 
 Bridge discovery order: `KEY_BPM_BRIDGE`, directory of the real executable
@@ -167,7 +169,7 @@ A matching Python environment is still required. There is no one-file bundle.
 - `Error: Audio content is too silent for reliable analysis`: RMS gate.
 - `Error: Could not find PyBridge.py`: the bridge script is not next to the binary, in `share/keybpm`, or in `scripts/`.
 - `Error: Audio analysis timed out`: child exceeded `KEY_BPM_TIMEOUT_SEC`.
-- `ModuleNotFoundError: No module named 'librosa'`: install requirements and set `KEY_BPM_PYTHON` to that venv.
+- `Error: analysis dependencies are missing`: the interpreter chosen for `KEY_BPM_PYTHON` (or system `python3`) has no `librosa`/`numpy`/`soundfile`. Install `requirements.txt` into that environment and point `KEY_BPM_PYTHON` at it.
 
 ## Architecture
 

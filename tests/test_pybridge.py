@@ -29,8 +29,10 @@ def test_estimate_key_matches_rotated_minor_profile():
     key, score, confidence, alternate = PyBridge._estimate_key(chroma)
     assert key == "A minor"
     assert score == pytest.approx(1.0, abs=1e-9)
-    assert confidence >= 0
-    assert alternate
+    # The gap to the second-best key is small: the KS major and minor profiles
+    # are close to each other, so a pure-tone clip is not a decisive key vote.
+    assert confidence == pytest.approx(0.03657762074929105, abs=1e-12)
+    assert alternate == "C major"
 
 
 def test_estimate_key_matches_rotated_major_profile():
@@ -38,8 +40,51 @@ def test_estimate_key_matches_rotated_major_profile():
     key, score, confidence, alternate = PyBridge._estimate_key(chroma)
     assert key == "G major"
     assert score == pytest.approx(1.0, abs=1e-9)
-    assert confidence >= 0
+    assert confidence == pytest.approx(0.03657762074929116, abs=1e-12)
+    assert alternate == "E minor"
+
+
+def test_estimate_key_orders_the_runner_up_by_score():
+    """A chroma vector that is not a profile still has a defined runner-up."""
+    chroma = np.array([[0.3], [0.1], [0.5], [0.2], [0.4], [0.1],
+                       [0.2], [0.6], [0.1], [0.3], [0.2], [0.1]])
+    key, score, confidence, alternate = PyBridge._estimate_key(chroma)
+    assert key
     assert alternate
+    assert key != alternate
+    assert score > 0.0
+    assert confidence >= 0.0
+
+
+@pytest.mark.parametrize(
+    ("confidence", "label"),
+    [(-1.0, "low"), (0.0, "low"), (0.049, "low"), (0.05, "medium"),
+     (0.119, "medium"), (0.12, "high"), (1.0, "high")],
+)
+def test_confidence_label_thresholds(confidence: float, label: str):
+    assert PyBridge._confidence_label(confidence) == label
+
+
+def test_format_human_readable_includes_all_fields_and_the_unvalidated_caveat():
+    result = {
+        "bpm": 120.0,
+        "bpm_candidates": [60.0, 120.0, 240.0],
+        "key": "A minor",
+        "alternate_key": "C major",
+        "key_score": 0.91234,
+        "key_confidence": 0.2,
+        "sample_rate": 44100,
+        "analysis_sample_rate": 22050,
+        "duration_seconds": 8.5,
+    }
+    text = PyBridge._format_human_readable(result)
+    assert "BPM: 120.00" in text
+    assert "BPM candidates: 60.00, 120.00, 240.00" in text
+    assert "Key: A minor" in text
+    assert "Alternate key: C major" in text
+    assert "Key score: 0.9123" in text
+    assert "high, unvalidated" in text
+    assert "Duration (seconds): 8.50" in text
 
 
 def test_analyze_audio_missing_file_raises():

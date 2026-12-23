@@ -91,6 +91,7 @@ jobs:
         env:
           KEY_BPM_PYTHON: ${{ github.workspace }}/.venv/bin/python
           KEY_BPM_BINARY: ${{ github.workspace }}/build/Key-BpmFinder
+          KEY_BPM_REQUIRE_BINARY: "1"
         run: |
           .venv/bin/pytest tests/test_bridge_cli.py -v --basetemp="${{ github.workspace }}/.tmp/pytest"
 
@@ -133,6 +134,7 @@ jobs:
       - name: Run stub tests under ASan/UBSan
         env:
           KEY_BPM_BINARY: ${{ github.workspace }}/build-asan/Key-BpmFinder
+          KEY_BPM_REQUIRE_BINARY: "1"
           ASAN_OPTIONS: detect_leaks=1:abort_on_error=1
           UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
         run: |
