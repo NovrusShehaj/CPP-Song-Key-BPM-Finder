@@ -1,6 +1,10 @@
 -r requirements.txt
 pytest>=8.0
 
+# Lint only. Not imported at runtime; keep it out of requirements.lock so the
+# runtime lockfile stays minimal.
+ruff>=0.6
+
 # CI on Python 3.11 prefers requirements.lock when present.
 # Regenerate inside the repo only:
 #   python3 -m venv .venv

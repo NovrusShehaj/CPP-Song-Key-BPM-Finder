@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: MIT
 """Python analysis engine for tempo (BPM) and musical key estimation."""
 
 from __future__ import annotations
@@ -26,7 +27,9 @@ except ImportError as _import_error:
         "Install requirements.txt and set KEY_BPM_PYTHON to that interpreter.",
         file=sys.stderr,
     )
-    raise SystemExit(1)
+    # SystemExit is not an exception re-raise, so there is no chain to keep;
+    # `from None` states that deliberately instead of leaving it implicit.
+    raise SystemExit(1) from None
 
 KEY_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
