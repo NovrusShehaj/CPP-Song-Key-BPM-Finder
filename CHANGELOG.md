@@ -26,6 +26,16 @@ notes as pending.
   `KEY_BPM_BINARY` reported green while exercising none of the C++ layer. CI now sets
   `KEY_BPM_REQUIRE_BINARY=1`, so a missing build fails instead.
 
+### Added
+
+- **A structured error channel across the process boundary.** In `--json` mode the bridge reports a
+  failure as one-line JSON on stdout — `{"ok":false,"error_code":...,"message":...}` — with the
+  prose still on stderr. The runner parses that envelope and relays the message through a new
+  `keybpm::AnalysisError` carrying the code, so a caller can branch on the cause instead of matching
+  error text. Default output is unchanged: still one `Error:` line, with the code added on stderr
+  only under `KEYBPM_DEBUG`. Failures that cannot produce an envelope (a crash before the guard, a
+  signal, a timeout, or a pre-envelope script) still fall back to collapsing the child's output.
+
 ### Changed
 
 - `KEYBPM_VERSION` has a single source of truth. `include/bridge_runner.hpp` no longer carries a

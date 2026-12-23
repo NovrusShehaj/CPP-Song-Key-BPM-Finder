@@ -2,6 +2,7 @@
 
 #include "bridge_runner.hpp"
 
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -81,6 +82,15 @@ int main(int argc, char* argv[]) {
         keybpm::run_analysis(argv[0], positionals[0], json_output, verbose);
     std::cout << output;
     return 0;
+  } catch (const keybpm::AnalysisError& error) {
+    std::cerr << "Error: " << error.what() << '\n';
+    // The code is diagnostics only. Default output stays the single "Error:"
+    // line the CLI contract promises; KEYBPM_DEBUG adds the machine-readable
+    // cause without changing that.
+    if (std::getenv("KEYBPM_DEBUG") != nullptr) {
+      std::cerr << "Error code: " << error.code() << '\n';
+    }
+    return 1;
   } catch (const std::exception& error) {
     std::cerr << "Error: " << error.what() << '\n';
     return 1;

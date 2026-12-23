@@ -319,6 +319,44 @@ def test_install_layout_discovery(keybpm_binary: Path, tmp_path: Path):
 
 
 @pytest.mark.requires_binary
+def test_child_error_envelope_is_relayed_and_keeps_one_error_line(
+    keybpm_binary: Path, tmp_path: Path
+):
+    """The child's structured envelope must survive the runner, not be discarded.
+
+    The point of the envelope is that a caller can branch on the code without
+    parsing prose. If the runner swallowed it and re-derived a message from
+    stderr, this test would still see exit 1 and would not catch the regression.
+    """
+    audio = write_wav(tmp_path / "envelope.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_FAKE_MODE": "envelope"},
+    )
+    assert result.returncode == 1
+    # The CLI contract is unchanged: one "Error:" line carrying the child's
+    # message, never the raw envelope.
+    error_lines = [line for line in result.stderr.splitlines() if line.startswith("Error:")]
+    assert error_lines == ["Error: Envelope failure from stub"]
+    assert "error_code" not in result.stderr
+    assert "ok" not in result.stdout
+
+
+@pytest.mark.requires_binary
+def test_error_code_is_available_under_debug(keybpm_binary: Path, tmp_path: Path):
+    """KEYBPM_DEBUG exposes the code without changing the default output."""
+    audio = write_wav(tmp_path / "code.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_FAKE_MODE": "envelope", "KEYBPM_DEBUG": "1"},
+    )
+    assert result.returncode == 1
+    assert "STUB_FAILURE" in result.stderr
+
+
+@pytest.mark.requires_binary
 def test_sigint_forwards_to_child(keybpm_binary: Path, tmp_path: Path):
     audio = write_wav(tmp_path / "sigint.wav", duration=3.0, freqs=(220.0,), kick=False)
     env = _stub_env(

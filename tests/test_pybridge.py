@@ -14,6 +14,35 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import PyBridge  # noqa: E402
 
 
+def test_bridge_error_stays_a_value_error():
+    """Callers and tests that catch ValueError must keep working."""
+    assert issubclass(PyBridge.BridgeError, ValueError)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (PyBridge.BridgeError("TOO_SHORT", "x"), "TOO_SHORT"),
+        (FileNotFoundError("x"), "FILE_NOT_FOUND"),
+        (IsADirectoryError("x"), "IS_A_DIRECTORY"),
+        (OSError("x"), "OS_ERROR"),
+        (ValueError("x"), "INVALID_AUDIO"),
+        (RuntimeError("x"), "ANALYSIS_FAILED"),
+    ],
+)
+def test_error_codes_are_stable(error: BaseException, code: str):
+    assert PyBridge._error_code(error) == code
+
+
+def test_error_envelope_is_a_single_line_with_pinned_separators():
+    """The C++ runner scans for these exact key forms; whitespace would break it."""
+    envelope = PyBridge._error_envelope("TOO_SHORT", "  Audio is   too\nshort  ")
+    assert "\n" not in envelope
+    assert envelope == (
+        '{"ok":false,"error_code":"TOO_SHORT","message":"Audio is too short"}'
+    )
+
+
 def test_normalize_produces_unit_vector():
     normalized = PyBridge._normalize(np.array([3.0, 4.0]))
     assert math.isclose(float(np.linalg.norm(normalized)), 1.0, rel_tol=1e-9)

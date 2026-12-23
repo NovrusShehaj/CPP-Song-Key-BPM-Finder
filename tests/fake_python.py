@@ -17,6 +17,19 @@ def main() -> int:
     if mode == "fail":
         print("synthetic failure from stub", file=sys.stderr)
         return 1
+    if mode == "envelope":
+        # Mirrors what the real bridge prints on a failure in --json mode: a
+        # one-line error object on stdout and the prose on stderr. The exact
+        # key order and separators are what the C++ scanner matches on.
+        print("Envelope failure from stub", file=sys.stderr)
+        print(
+            json.dumps(
+                {"ok": False, "error_code": "STUB_FAILURE", "message": "Envelope failure from stub"},
+                separators=(",", ":"),
+            ),
+            flush=True,
+        )
+        return 1
     if mode == "silent-fail":
         # exit 1 with nothing on either stream: the runner must still produce a
         # usable message instead of a bare "Error: ".
