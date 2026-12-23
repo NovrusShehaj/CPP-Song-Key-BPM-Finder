@@ -1,0 +1,18 @@
+# Every tracked file is stored LF in the index. This file makes that explicit so
+# a contributor's core.autocrlf setting cannot decide the stored form, and so a
+# Windows checkout does not get CRLF line endings in shell scripts that CI runs
+# with bash on Linux.
+* text=auto eol=lf
+
+# Shell scripts are executed, not edited: they must never carry CR.
+*.sh text eol=lf
+
+# Never rewrite these.
+*.png binary
+*.wav binary
+*.ico binary
+*.pdf binary
+
+# Windows batch files need CRLF to be safe on cmd.exe.
+*.bat text eol=crlf
+*.cmd text eol=crlf

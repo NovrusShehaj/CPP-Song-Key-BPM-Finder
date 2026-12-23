@@ -1,5 +1,8 @@
+// SPDX-License-Identifier: MIT
+
 #include "bridge_runner.hpp"
 
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -18,11 +21,13 @@ void print_usage(const char* argv0, std::ostream& out) {
       << "  --version           Print the program version and exit\n"
       << "\n"
       << "Environment:\n"
-      << "  KEY_BPM_PYTHON        Python interpreter (default: python3)\n"
-      << "  KEY_BPM_BRIDGE        Override path to PyBridge.py\n"
-      << "  KEY_BPM_TIMEOUT_SEC   Child timeout in seconds (default: 120)\n"
-      << "  KEY_BPM_MAX_BYTES     Maximum audio file size (default: 52428800)\n"
-      << "  KEYBPM_DEBUG          If set, print runner diagnostics on stderr\n"
+      << "  KEY_BPM_PYTHON          Python interpreter (default: python3)\n"
+      << "  KEY_BPM_BRIDGE          Override path to PyBridge.py\n"
+      << "  KEY_BPM_TIMEOUT_SEC     Child timeout in seconds (default: 120)\n"
+      << "  KEY_BPM_MAX_BYTES       Maximum audio file size (default: 52428800)\n"
+      << "  KEY_BPM_MAX_DURATION_SEC  Analyzed duration cap (default: 600, Python-side)\n"
+      << "  KEY_BPM_MIN_DURATION_SEC  Minimum duration (default: 2, Python-side)\n"
+      << "  KEYBPM_DEBUG            If set, print runner diagnostics on stderr\n"
       << "\n"
       << "Formats: WAV/FLAC/OGG via soundfile; MP3 and others if ffmpeg is installed.\n"
       << "Platform: POSIX only (Linux CI-supported; macOS best-effort). Windows is not supported.\n";
@@ -77,6 +82,15 @@ int main(int argc, char* argv[]) {
         keybpm::run_analysis(argv[0], positionals[0], json_output, verbose);
     std::cout << output;
     return 0;
+  } catch (const keybpm::AnalysisError& error) {
+    std::cerr << "Error: " << error.what() << '\n';
+    // The code is diagnostics only. Default output stays the single "Error:"
+    // line the CLI contract promises; KEYBPM_DEBUG adds the machine-readable
+    // cause without changing that.
+    if (std::getenv("KEYBPM_DEBUG") != nullptr) {
+      std::cerr << "Error code: " << error.code() << '\n';
+    }
+    return 1;
   } catch (const std::exception& error) {
     std::cerr << "Error: " << error.what() << '\n';
     return 1;

@@ -18,7 +18,8 @@ from generate_fixture import write_named_fixture
 # K3 C-major triad + 140 BPM | C major | 140 | ±2
 # K4 kick-only 174 BPM | key not required | 174 | ±3 after octave fold
 # K5 70 BPM kicks | key not required | 70 | ±3 after octave fold
-# K6 is the existing KS rotation unit tests in test_pybridge.py
+# (No K6 fixture. The remaining key cases are the KS rotation unit tests
+# in test_pybridge.py, which feed profiles directly instead of audio.)
 
 
 @pytest.mark.parametrize(

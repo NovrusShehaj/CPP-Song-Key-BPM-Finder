@@ -2,6 +2,10 @@
 
 ![CI](https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/actions/workflows/ci.yml/badge.svg)
 
+A CLI wrapper around a librosa-based analyzer, not a C++ DSP engine. The C++ half is a tested
+process and argument layer; all signal processing happens in Python. Release notes:
+[CHANGELOG.md](CHANGELOG.md). Forward-looking work: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 POSIX command-line tool. A thin C++ process wrapper launches `scripts/PyBridge.py`,
 which uses `librosa` + `numpy` + `soundfile` to estimate tempo (BPM) and musical key.
 
@@ -34,7 +38,10 @@ Optional: `ffmpeg` for formats `soundfile` cannot decode (for example many MP3 f
 - `include/bridge_runner.hpp`: public C++ API
 - `scripts/PyBridge.py`: analysis engine
 - `tests/`: pytest suite, generated fixtures, CLI stub tests, integration script
-- `CMakeLists.txt`: POSIX build, optional sanitizers, install rules
+- `CMakeLists.txt`: POSIX build, optional sanitizers, install rules, and the single definition of
+  the project version
+- `CHANGELOG.md`: what changed in each release
+- `docs/ROADMAP.md`: open work and what is deliberately deferred
 
 ## Setup
 
@@ -74,8 +81,22 @@ KEY_BPM_PYTHON=.venv/bin/python ./build/Key-BpmFinder <audio_file> --json
 
 Success stdout is a single JSON object. Warnings go to stderr and must not appear on stdout.
 
+In `--json` mode a failure also prints a single error object on stdout, so a caller can branch on
+`error_code` without parsing prose:
+
+```json
+{"ok":false,"error_code":"FILE_NOT_FOUND","message":"Audio file not found: song.wav"}
+```
+
+The C++ runner reads this envelope and relays the message, so the failure stays machine-readable
+end to end. `ok` is `true` on success and `false` on failure; `error_code` is one of `FILE_NOT_FOUND`, `IS_A_DIRECTORY`, `NOT_A_REGULAR_FILE`,
+`EMPTY_FILE`, `SIZE_LIMIT`, `TOO_SHORT`, `UNSUPPORTED_AUDIO`, `NO_SAMPLES`, `TOO_SILENT`,
+`INTERRUPTED`, `OS_ERROR`, `INVALID_AUDIO`, or `ANALYSIS_FAILED`. With `KEYBPM_DEBUG` set, the
+runner also prints the code on stderr. Human-readable mode prints prose only.
+
 | Field | Meaning |
 |---|---|
+| `ok` | Always `true` on success. Failure payloads set it to `false`, so `payload.get("ok")` is a safe discriminator |
 | `bpm` | Selected tempo after local onset-period refinement and ½×/1×/2× octave fold in 56–200 BPM |
 | `bpm_candidates` | Candidate tempi that were scored |
 | `bpm_confidence` | Uncalibrated gap between the top two tempo scores |
@@ -110,6 +131,8 @@ Non-regular files (directories, FIFOs, devices) are rejected before decode.
 | `KEY_BPM_BRIDGE` | Override path to `PyBridge.py` |
 | `KEY_BPM_TIMEOUT_SEC` | Child timeout |
 | `KEY_BPM_MAX_BYTES` | File-size cap (C++ and Python) |
+| `KEY_BPM_MAX_DURATION_SEC` | Analyzed duration cap (Python-side) |
+| `KEY_BPM_MIN_DURATION_SEC` | Minimum duration (Python-side) |
 | `KEYBPM_DEBUG` | Extra timings and paths on stderr |
 
 Bridge discovery order: `KEY_BPM_BRIDGE`, directory of the real executable
@@ -167,7 +190,7 @@ A matching Python environment is still required. There is no one-file bundle.
 - `Error: Audio content is too silent for reliable analysis`: RMS gate.
 - `Error: Could not find PyBridge.py`: the bridge script is not next to the binary, in `share/keybpm`, or in `scripts/`.
 - `Error: Audio analysis timed out`: child exceeded `KEY_BPM_TIMEOUT_SEC`.
-- `ModuleNotFoundError: No module named 'librosa'`: install requirements and set `KEY_BPM_PYTHON` to that venv.
+- `Error: analysis dependencies are missing`: the interpreter chosen for `KEY_BPM_PYTHON` (or system `python3`) has no `librosa`/`numpy`/`soundfile`. Install `requirements.txt` into that environment and point `KEY_BPM_PYTHON` at it.
 
 ## Architecture
 

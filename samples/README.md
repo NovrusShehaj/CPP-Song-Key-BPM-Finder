@@ -1,7 +1,7 @@
 # Audio fixtures
 
-This repository may include a checked-in development tone at
-`samples/test-tone-a-minor-120bpm.wav`. Tests do **not** require that file.
+No audio is checked in. A 1 MB generated tone used to live here, but nothing read it, so it was
+removed rather than carried as an unexplained binary blob.
 
 Automated tests synthesize short, copyright-free WAV fixtures with
 `tests/generate_fixture.py` and write them to `tests/.generated/` (gitignored).
