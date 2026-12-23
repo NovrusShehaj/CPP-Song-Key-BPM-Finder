@@ -53,8 +53,14 @@ def main() -> int:
     if mode == "warn":
         print("UserWarning: injected warning", file=sys.stderr)
 
+    # Mirrors the real bridge's documented success shape. Keep this in step with
+    # the field table in README.md: a stub that omits a field lets the CLI tests
+    # pass while the real payload drifts.
     payload = {
+        "ok": True,
         "bpm": 120.0,
+        "bpm_candidates": [60.0, 120.0, 240.0],
+        "bpm_confidence": 0.1,
         "key": "A minor",
         "key_score": 0.9,
         "key_confidence": 0.2,
