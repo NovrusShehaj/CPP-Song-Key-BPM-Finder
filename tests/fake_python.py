@@ -17,6 +17,23 @@ def main() -> int:
     if mode == "fail":
         print("synthetic failure from stub", file=sys.stderr)
         return 1
+    if mode == "silent-fail":
+        # exit 1 with nothing on either stream: the runner must still produce a
+        # usable message instead of a bare "Error: ".
+        return 1
+    if mode == "traceback":
+        # Reproduces what the real child does when an import fails: a raw
+        # traceback on stderr, whose last line ("ModuleNotFoundError:")
+        # contains the substring "Error:" and so breaks the single-error-line
+        # contract the C++ runner is supposed to guarantee.
+        print(
+            "Traceback (most recent call last):\n"
+            '  File "/tmp/kb-verify/build/PyBridge.py", line 14, in <module>\n'
+            "    import librosa\n"
+            "ModuleNotFoundError: No module named 'librosa'",
+            file=sys.stderr,
+        )
+        return 1
     if mode == "signal":
         os.kill(os.getpid(), 9)
         return 1

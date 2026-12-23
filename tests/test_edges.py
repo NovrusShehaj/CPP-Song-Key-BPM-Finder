@@ -125,10 +125,12 @@ def test_ogg_roundtrip_if_supported(tmp_path: Path):
 
 
 def test_non_regular_fifo_is_rejected(tmp_path: Path):
+    import os
+
+    if not hasattr(os, "mkfifo"):
+        pytest.skip("os.mkfifo is unavailable on this platform")
     fifo = tmp_path / "audio.fifo"
     try:
-        import os
-
         os.mkfifo(fifo)
     except OSError:
         pytest.skip("unable to create a FIFO on this host")

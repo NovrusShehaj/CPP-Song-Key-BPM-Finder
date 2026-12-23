@@ -136,6 +136,65 @@ def test_stub_failure_has_single_error_prefix(keybpm_binary: Path, tmp_path: Pat
 
 
 @pytest.mark.requires_binary
+def test_human_readable_output_reaches_the_child(keybpm_binary: Path, tmp_path: Path):
+    """Without --json the runner must not add the flag and must pass stdout through.
+
+    The formatter's own thresholds are covered in test_pybridge.py; this proves
+    the flag is not injected and the child's text is returned verbatim.
+    """
+    audio = write_wav(tmp_path / "human.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(keybpm_binary, [str(audio)])
+    assert result.returncode == 0, result.stderr
+    assert result.stdout.startswith("BPM: ")
+    assert "Key: A minor" in result.stdout
+    assert not result.stdout.lstrip().startswith("{")
+    assert "--json" not in result.stderr
+
+
+@pytest.mark.requires_binary
+def test_child_traceback_collapses_to_one_error_line(keybpm_binary: Path, tmp_path: Path):
+    """A child that dies with a raw traceback must still yield one Error: line.
+
+    This is the case the `fail` stub cannot cover: a real interpreter that dies
+    during import writes a multi-line traceback whose last line
+    ("ModuleNotFoundError:") contains the substring "Error:", so a caller
+    counting error lines gets two and a caller parsing the text gets a traceback.
+    """
+    audio = write_wav(tmp_path / "traceback.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_FAKE_MODE": "traceback"},
+    )
+    assert result.returncode == 1
+    # One "Error:" line, and it is the only thing on stderr.
+    assert result.stderr.count("Error:") == 1
+    assert result.stderr.count("\n") == 1
+    # The traceback itself must not reach the user, but the exception name is
+    # kept because it is the actionable part.
+    assert "Traceback" not in result.stderr
+    assert "line 14" not in result.stderr
+    assert "ModuleNotFoundError" in result.stderr
+    assert result.stdout.strip() == ""
+
+
+@pytest.mark.requires_binary
+def test_child_that_prints_nothing_still_gives_one_error(keybpm_binary: Path, tmp_path: Path):
+    """exit 1 with empty stderr must not become a bare "Error: " line."""
+    audio = write_wav(tmp_path / "silent-fail.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_FAKE_MODE": "silent-fail"},
+    )
+    assert result.returncode == 1
+    assert result.stderr.count("Error:") == 1
+    assert result.stderr.strip() != "Error:"
+    assert "exit status 1" in result.stderr
+    assert result.stdout.strip() == ""
+
+
+@pytest.mark.requires_binary
 def test_timeout_kills_sleeping_child(keybpm_binary: Path, tmp_path: Path):
     audio = write_wav(tmp_path / "sleep.wav", duration=3.0, freqs=(220.0,), kick=False)
     started = time.monotonic()

@@ -11,9 +11,22 @@ import time
 from pathlib import Path
 from typing import Any
 
-import librosa
-import numpy as np
-import soundfile as sf
+try:
+    import librosa
+    import numpy as np
+    import soundfile as sf
+except ImportError as _import_error:
+    # One physical line only. The C++ runner trims the child's whole stderr and
+    # prefixes it with "Error: ", so multi-line or embedded-newline text here
+    # would break the single-error-line contract, and "ModuleNotFoundError"
+    # contains the substring "Error:" which makes the count invariant impossible
+    # to hold. Keep the remedy short and actionable.
+    print(
+        f"Error: analysis dependencies are missing ({_import_error}). "
+        "Install requirements.txt and set KEY_BPM_PYTHON to that interpreter.",
+        file=sys.stderr,
+    )
+    raise SystemExit(1)
 
 KEY_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
@@ -387,6 +400,12 @@ def analyze_audio(
         "sample_rate": int(native_sr) if native_sr is not None else int(sr),
         "analysis_sample_rate": int(sr),
         "duration_seconds": duration_seconds,
+        # Echo the effective limits so a caller can tell which enforcement
+        # produced a rejection, and so the C++ and Python halves of the size cap
+        # can be compared without a shared config file.
+        "max_bytes": int(byte_limit),
+        "max_duration_sec": float(duration_limit),
+        "min_duration_sec": float(duration_floor),
     }
 
 
