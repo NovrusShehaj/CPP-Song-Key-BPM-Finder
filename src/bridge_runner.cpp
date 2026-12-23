@@ -273,6 +273,10 @@ std::string single_error_line(const ProcessResult& result) {
     if (last_break != std::string::npos) {
       // Last line of a Python traceback is the exception itself, e.g.
       // "ModuleNotFoundError: No module named 'librosa'".
+      // Keep the exception name: it is the actionable part. It may itself
+      // contain "Error:" (ModuleNotFoundError, ValueError is not, but
+      // ZeroDivisionError is), so callers must count error *lines*, not the
+      // substring. This is still exactly one line.
       const std::string detail = strip_error_prefix(text.substr(last_break + 1));
       if (!detail.empty()) {
         return "Audio analysis failed in the Python bridge: " + detail;

@@ -167,8 +167,12 @@ def test_child_traceback_collapses_to_one_error_line(keybpm_binary: Path, tmp_pa
         {"KEY_BPM_FAKE_MODE": "traceback"},
     )
     assert result.returncode == 1
-    # One "Error:" line, and it is the only thing on stderr.
-    assert result.stderr.count("Error:") == 1
+    # Exactly one line of output, and it is the whole of stderr. Counting the
+    # "Error:" substring is the wrong invariant here: the exception name kept
+    # in the message ("ModuleNotFoundError:") contains it, so a substring count
+    # would demand that the actionable part be removed.
+    error_lines = [line for line in result.stderr.splitlines() if line.startswith("Error:")]
+    assert len(error_lines) == 1
     assert result.stderr.count("\n") == 1
     # The traceback itself must not reach the user, but the exception name is
     # kept because it is the actionable part.
