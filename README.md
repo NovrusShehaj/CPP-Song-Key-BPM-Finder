@@ -2,6 +2,10 @@
 
 ![CI](https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/actions/workflows/ci.yml/badge.svg)
 
+A CLI wrapper around a librosa-based analyzer, not a C++ DSP engine. The C++ half is a tested
+process and argument layer; all signal processing happens in Python. Release notes:
+[CHANGELOG.md](CHANGELOG.md). Forward-looking work: [docs/ROADMAP.md](docs/ROADMAP.md).
+
 POSIX command-line tool. A thin C++ process wrapper launches `scripts/PyBridge.py`,
 which uses `librosa` + `numpy` + `soundfile` to estimate tempo (BPM) and musical key.
 
@@ -34,7 +38,10 @@ Optional: `ffmpeg` for formats `soundfile` cannot decode (for example many MP3 f
 - `include/bridge_runner.hpp`: public C++ API
 - `scripts/PyBridge.py`: analysis engine
 - `tests/`: pytest suite, generated fixtures, CLI stub tests, integration script
-- `CMakeLists.txt`: POSIX build, optional sanitizers, install rules
+- `CMakeLists.txt`: POSIX build, optional sanitizers, install rules, and the single definition of
+  the project version
+- `CHANGELOG.md`: what changed in each release
+- `docs/ROADMAP.md`: open work and what is deliberately deferred
 
 ## Setup
 

@@ -57,8 +57,16 @@ if ! grep -q "Usage:" <<<"${help_out}"; then
 fi
 
 version_out="$("${binary}" --version)"
-if ! grep -q "0.1.0" <<<"${version_out}"; then
-  echo "Expected --version to include 0.1.0, got: ${version_out}" >&2
+# Read the version from CMakeLists.txt instead of hardcoding it, so a version
+# bump cannot silently break this check.
+project_version="$(sed -n 's/.*project([^)]*VERSION[[:space:]]\{1,\}\([0-9][0-9A-Za-z.-]*\).*/\1/p' \
+  "${repo_root}/CMakeLists.txt" | head -n 1)"
+if [[ -z "${project_version}" ]]; then
+  echo "Could not read PROJECT_VERSION from CMakeLists.txt." >&2
+  exit 1
+fi
+if ! grep -q "${project_version}" <<<"${version_out}"; then
+  echo "Expected --version to include ${project_version}, got: ${version_out}" >&2
   exit 1
 fi
 

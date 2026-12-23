@@ -1,0 +1,72 @@
+# Changelog
+
+All notable changes to this project are documented here. The format follows
+[Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+Everything below lands in the first tagged release, `v0.1.1`. Until that tag exists, treat these
+notes as pending.
+
+### Fixed
+
+- **A missing analysis dependency no longer prints a Python traceback.** The README and the CLI
+  tests promise one `Error:` line. When `librosa`, `numpy`, or `soundfile` was absent, the
+  interpreter died during module-scope import and the runner glued `Error: ` onto
+  `Traceback (most recent call last):`. Worse, `ModuleNotFoundError:` contains the substring
+  `Error:`, so a consumer counting error lines saw two and a consumer parsing the text saw a
+  traceback. The imports are now guarded and emit one actionable line naming the missing module.
+- **The runner collapses any surviving traceback itself.** `single_error_line()` turns a
+  multi-line traceback into one line naming the exception, so the invariant holds even if a future
+  child dies somewhere unexpected. An internal build path no longer leaks into user-facing output.
+- **A child that exits non-zero without printing anything no longer yields a bare `Error: `.**
+  The message now names the exit status.
+- **The binary-gated test suite can no longer skip silently.** A run with no build and no
+  `KEY_BPM_BINARY` reported green while exercising none of the C++ layer. CI now sets
+  `KEY_BPM_REQUIRE_BINARY=1`, so a missing build fails instead.
+
+### Changed
+
+- `KEYBPM_VERSION` has a single source of truth. `include/bridge_runner.hpp` no longer carries a
+  fallback version string; a build without the CMake-injected macro now fails to compile rather
+  than reporting a stale version.
+- `--help` and the README environment table both list `KEY_BPM_MAX_DURATION_SEC` and
+  `KEY_BPM_MIN_DURATION_SEC`, which the limits table had named but neither reference documented.
+- The JSON payload echoes the effective `max_bytes`, `max_duration_sec`, and `min_duration_sec`, so
+  the C++ and Python halves of the size cap can be compared without a shared config file.
+- `.gitattributes` makes the stored line-ending form explicit. Every tracked file was already LF in
+  the index; a contributor's `core.autocrlf` no longer decides, and shell scripts stay LF.
+
+### Added
+
+- Test coverage for the paths above: a traceback-producing stub mode and a silent-fail mode, a CLI
+  test for each, a test that `--json` is not injected without the flag, and direct unit tests for
+  `_format_human_readable` and `_confidence_label` at their 0.05 and 0.12 cutovers.
+- `docs/ROADMAP.md`, replacing an 82 KB point-in-time audit that had been committed to `.cursor/`
+  with every checklist box unchecked. The still-true content is separated into done, open, and
+  deliberately deferred.
+
+### Removed
+
+- `.cursor/production-readiness-plan.md` (81,920 bytes), the repository's largest file.
+- `samples/test-tone-a-minor-120bpm.wav` (1,058,444 bytes). No test read it; every fixture is
+  generated into `tests/.generated/` by `tests/generate_fixture.py`.
+
+## [0.1.0] - 2026-09-12
+
+First reviewed release. A thin POSIX C++ CLI that spawns `scripts/PyBridge.py` for tempo and key
+estimation via librosa, numpy, and soundfile.
+
+- Key detection from Krumhansl–Schmuckler profiles over CQT chroma, with a documented runner-up
+  and an explicitly unvalidated confidence label.
+- Tempo from `beat_track` with local onset-autocorrelation refinement and a ½×/1×/2× octave fold
+  into 56–200 BPM.
+- Single JSON object on stdout, human-readable report otherwise, warnings confined to stderr.
+- Guards on file size, analyzed duration, minimum duration, silence, and child wall time.
+- `posix_spawnp` with an argv vector, no shell.
+- CMake build with optional ASan/UBSan and an install layout of `bin/Key-BpmFinder` plus
+  `share/keybpm/PyBridge.py`.
+
+[Unreleased]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/compare/v0.1.0...HEAD
+[0.1.0]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/tree/v0.1.0

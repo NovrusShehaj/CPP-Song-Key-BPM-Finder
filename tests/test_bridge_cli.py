@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import signal
 import subprocess
@@ -56,9 +57,24 @@ def test_help_exits_zero(keybpm_binary: Path):
 
 @pytest.mark.requires_binary
 def test_version_exits_zero(keybpm_binary: Path):
+    """Assert the shape, not a literal, so a version bump cannot break this.
+
+    CMakeLists.txt is the single source of truth for the version; reading it
+    here means the test still catches a stale or missing --version without
+    pinning the number.
+    """
     result = _run_binary(keybpm_binary, ["--version"])
     assert result.returncode == 0
-    assert "0.1.0" in result.stdout
+    declared = _project_version()
+    assert declared in result.stdout
+    assert result.stdout.strip() == f"Key-BpmFinder {declared}"
+
+
+def _project_version() -> str:
+    text = (Path(__file__).resolve().parents[1] / "CMakeLists.txt").read_text(encoding="utf-8")
+    match = re.search(r"project\([^)]*VERSION\s+([0-9][0-9A-Za-z.\-]*)", text)
+    assert match is not None, "could not find PROJECT_VERSION in CMakeLists.txt"
+    return match.group(1)
 
 
 @pytest.mark.requires_binary

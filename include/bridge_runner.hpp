@@ -1,9 +1,14 @@
+// SPDX-License-Identifier: MIT
 #pragma once
 
 #include <string>
 
+// KEYBPM_VERSION comes from CMake (PROJECT_VERSION in CMakeLists.txt) and is
+// the only definition of the version. There is deliberately no fallback: a
+// build that reaches this line without the macro should fail to compile rather
+// than quietly report a stale version.
 #ifndef KEYBPM_VERSION
-#define KEYBPM_VERSION "0.1.0"
+#error "KEYBPM_VERSION is not defined; build through CMake so PROJECT_VERSION is injected."
 #endif
 
 namespace keybpm {
