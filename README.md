@@ -89,13 +89,14 @@ In `--json` mode a failure also prints a single error object on stdout, so a cal
 ```
 
 The C++ runner reads this envelope and relays the message, so the failure stays machine-readable
-end to end. `error_code` is one of `FILE_NOT_FOUND`, `IS_A_DIRECTORY`, `NOT_A_REGULAR_FILE`,
+end to end. `ok` is `true` on success and `false` on failure; `error_code` is one of `FILE_NOT_FOUND`, `IS_A_DIRECTORY`, `NOT_A_REGULAR_FILE`,
 `EMPTY_FILE`, `SIZE_LIMIT`, `TOO_SHORT`, `UNSUPPORTED_AUDIO`, `NO_SAMPLES`, `TOO_SILENT`,
 `INTERRUPTED`, `OS_ERROR`, `INVALID_AUDIO`, or `ANALYSIS_FAILED`. With `KEYBPM_DEBUG` set, the
 runner also prints the code on stderr. Human-readable mode prints prose only.
 
 | Field | Meaning |
 |---|---|
+| `ok` | Always `true` on success. Failure payloads set it to `false`, so `payload.get("ok")` is a safe discriminator |
 | `bpm` | Selected tempo after local onset-period refinement and ½×/1×/2× octave fold in 56–200 BPM |
 | `bpm_candidates` | Candidate tempi that were scored |
 | `bpm_confidence` | Uncalibrated gap between the top two tempo scores |

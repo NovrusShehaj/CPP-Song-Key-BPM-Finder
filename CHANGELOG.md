@@ -33,8 +33,10 @@ notes as pending.
   prose still on stderr. The runner parses that envelope and relays the message through a new
   `keybpm::AnalysisError` carrying the code, so a caller can branch on the cause instead of matching
   error text. Default output is unchanged: still one `Error:` line, with the code added on stderr
-  only under `KEYBPM_DEBUG`. Failures that cannot produce an envelope (a crash before the guard, a
-  signal, a timeout, or a pre-envelope script) still fall back to collapsing the child's output.
+  only under `KEYBPM_DEBUG`. The success payload carries `"ok": true`, so `ok` is a working
+  discriminator instead of a key present on failure and absent on success. Failures that cannot
+  produce an envelope (a crash before the guard, a signal, a timeout, or a pre-envelope script)
+  still fall back to collapsing the child's output.
 
 ### Changed
 
