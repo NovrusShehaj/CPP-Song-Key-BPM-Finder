@@ -59,12 +59,11 @@ Closed during the 2026-12 review, with tests:
 
 Ordered by value per unit of effort.
 
-1. **Coverage gaps.** The highest-value work left, because this is where a regression would
-   actually hide. SIGTERM forwarding is untested (only SIGINT is); the `signal` stub mode exists and
-   no test drives it. Also untested: `EAGAIN`/`EWOULDBLOCK` pipe handling, the C++-side
-   `KEY_BPM_MAX_BYTES` path, JSON schema completeness at CLI level (`key_score`, `alternate_key`,
-   `bpm_candidates`, and the new `ok` flag), the flat-denominator branch of `_parabolic_peak_offset`,
-   and `_probe_native`'s fallback.
+1. **`EAGAIN`/`EWOULDBLOCK` pipe handling.** The last piece of the old coverage item.
+   `read_available()` returns early when a pipe would block, which is the path that keeps the
+   runner from deadlocking when a child fills a 4096-byte pipe buffer. Nothing drives it, and it
+   is genuinely hard to provoke from a test: it needs a child that writes more than the pipe
+   buffer while the parent is not reading. Low priority now that the rest is covered.
 2. **clang-tidy in CI.** The config is committed and scoped with a reason for each disabled check,
    but not wired into a job. That needs clang-tidy installed on a C++ runner, so it is a new job
    rather than a line in an existing one.
@@ -89,6 +88,13 @@ Ordered by value per unit of effort.
   is ever to earn the repo name, that is a native-DSP decision and it belongs in "Deferred" until
   someone commits to it.
 - **Hygiene.** `.gitattributes`, SPDX headers, ruff, and `.clang-tidy` all landed.
+- **Coverage gaps.** SIGTERM forwarding, the `signal` stub mode and the `WIFSIGNALED` branch, the
+  C++ `KEY_BPM_MAX_BYTES` cap (including a boundary test at exactly the limit), CLI-level JSON
+  schema completeness, `_parabolic_peak_offset`'s flat-denominator and clamp branches, and
+  `_probe_native`'s fallback all have tests now. Writing them turned up two defects in the tests
+  themselves: the stub's success payload was missing three documented fields, so a schema test
+  would have failed for a reason unrelated to the runner; and both signal tests accepted any
+  non-zero exit, so they passed even when the binary crashed for an unrelated reason.
 
 ## Deferred on purpose
 
