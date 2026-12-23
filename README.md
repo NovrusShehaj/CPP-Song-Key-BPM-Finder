@@ -81,6 +81,19 @@ KEY_BPM_PYTHON=.venv/bin/python ./build/Key-BpmFinder <audio_file> --json
 
 Success stdout is a single JSON object. Warnings go to stderr and must not appear on stdout.
 
+In `--json` mode a failure also prints a single error object on stdout, so a caller can branch on
+`error_code` without parsing prose:
+
+```json
+{"ok":false,"error_code":"FILE_NOT_FOUND","message":"Audio file not found: song.wav"}
+```
+
+The C++ runner reads this envelope and relays the message, so the failure stays machine-readable
+end to end. `error_code` is one of `FILE_NOT_FOUND`, `IS_A_DIRECTORY`, `NOT_A_REGULAR_FILE`,
+`EMPTY_FILE`, `SIZE_LIMIT`, `TOO_SHORT`, `UNSUPPORTED_AUDIO`, `NO_SAMPLES`, `TOO_SILENT`,
+`INTERRUPTED`, `OS_ERROR`, `INVALID_AUDIO`, or `ANALYSIS_FAILED`. With `KEYBPM_DEBUG` set, the
+runner also prints the code on stderr. Human-readable mode prints prose only.
+
 | Field | Meaning |
 |---|---|
 | `bpm` | Selected tempo after local onset-period refinement and ½×/1×/2× octave fold in 56–200 BPM |

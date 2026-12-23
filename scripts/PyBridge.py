@@ -31,6 +31,64 @@ except ImportError as _import_error:
     # `from None` states that deliberately instead of leaving it implicit.
     raise SystemExit(1) from None
 
+class BridgeError(ValueError):
+    """A failure the caller can act on, carrying a stable machine code.
+
+    Subclasses ValueError so callers catching ValueError and the existing
+    ``pytest.raises(ValueError, ...)`` assertions keep working.
+    """
+
+    def __init__(self, code: str, message: str) -> None:
+        self.code = code
+        super().__init__(message)
+
+
+class BridgeFileError(BridgeError, FileNotFoundError):
+    """A missing file, carrying a code while staying a FileNotFoundError."""
+
+    def __init__(self, code: str, message: str) -> None:
+        BridgeError.__init__(self, code, message)
+
+
+class BridgeDirectoryError(BridgeError, IsADirectoryError):
+    """A directory where a file was expected, still an IsADirectoryError."""
+
+    def __init__(self, code: str, message: str) -> None:
+        BridgeError.__init__(self, code, message)
+
+
+def _error_code(error: BaseException) -> str:
+    """Map an exception to a stable code a caller can branch on."""
+    if isinstance(error, BridgeError):
+        return error.code
+    # Order matters: BridgeError is a ValueError, and IsADirectoryError is an
+    # OSError, so the specific types must be tested before their base types.
+    if isinstance(error, FileNotFoundError):
+        return "FILE_NOT_FOUND"
+    if isinstance(error, IsADirectoryError):
+        return "IS_A_DIRECTORY"
+    if isinstance(error, OSError):
+        return "OS_ERROR"
+    if isinstance(error, ValueError):
+        return "INVALID_AUDIO"
+    return "ANALYSIS_FAILED"
+
+
+def _error_envelope(code: str, message: str) -> str:
+    """One-line JSON object printed on stdout in --json mode.
+
+    The C++ runner reads this instead of guessing from stderr prose. Two
+    properties make that safe without a JSON parser on the C++ side:
+    separators are pinned, so the keys appear in one exact form, and
+    ensure_ascii=False leaves text as UTF-8, so no \\u decoding is needed.
+    Whitespace is collapsed, which guarantees a single line and rules out
+    control characters in the message.
+    """
+    flat = " ".join(str(message).split())
+    payload = {"ok": False, "error_code": code, "message": flat}
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
 KEY_NAMES = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
 
 # Krumhansl-Schmuckler key profiles.
@@ -98,7 +156,9 @@ def _progress(message: str, enabled: bool) -> None:
 def _normalize(vector: np.ndarray) -> np.ndarray:
     norm = np.linalg.norm(vector)
     if norm == 0:
-        raise ValueError("Audio content is silent or too weak for reliable key estimation.")
+        raise BridgeError(
+            "TOO_SILENT", "Audio content is silent or too weak for reliable key estimation."
+        )
     return vector / norm
 
 
@@ -298,15 +358,17 @@ def analyze_audio(
 ) -> dict[str, Any]:
     path = Path(file_path)
     if not path.exists():
-        raise FileNotFoundError(f"Audio file not found: {file_path}")
+        raise BridgeFileError("FILE_NOT_FOUND", f"Audio file not found: {file_path}")
     if path.is_dir():
-        raise IsADirectoryError(f"Expected an audio file but got a directory: {file_path}")
+        raise BridgeDirectoryError(
+            "IS_A_DIRECTORY", f"Expected an audio file but got a directory: {file_path}"
+        )
     if not path.is_file():
-        raise ValueError(f"Expected a regular audio file: {file_path}")
+        raise BridgeError("NOT_A_REGULAR_FILE", f"Expected a regular audio file: {file_path}")
 
     size = path.stat().st_size
     if size == 0:
-        raise ValueError(f"Audio file is empty: {file_path}")
+        raise BridgeError("EMPTY_FILE", f"Audio file is empty: {file_path}")
 
     byte_limit = max_bytes if max_bytes is not None else _env_int(
         "KEY_BPM_MAX_BYTES", DEFAULT_MAX_FILE_BYTES
@@ -323,14 +385,14 @@ def analyze_audio(
     )
 
     if size > byte_limit:
-        raise ValueError(
-            f"Audio file exceeds size limit ({byte_limit} bytes): {file_path}"
+        raise BridgeError(
+            "SIZE_LIMIT", f"Audio file exceeds size limit ({byte_limit} bytes): {file_path}"
         )
 
     native_sr, header_duration = _probe_native(path)
     if header_duration is not None and header_duration + 1e-6 < duration_floor:
-        raise ValueError(
-            f"Audio is too short for reliable analysis ({header_duration:.3f}s)."
+        raise BridgeError(
+            "TOO_SHORT", f"Audio is too short for reliable analysis ({header_duration:.3f}s)."
         )
     _progress("Loading…", progress)
     load_started = time.perf_counter()
@@ -342,21 +404,21 @@ def analyze_audio(
             duration=duration_limit,
         )
     except Exception as exc:
-        raise ValueError(f"Unsupported or corrupt audio: {exc}") from exc
+        raise BridgeError("UNSUPPORTED_AUDIO", f"Unsupported or corrupt audio: {exc}") from exc
     load_elapsed = time.perf_counter() - load_started
 
     if y.size == 0:
-        raise ValueError("Audio file contains no samples.")
+        raise BridgeError("NO_SAMPLES", "Audio file contains no samples.")
 
     duration_seconds = float(librosa.get_duration(y=y, sr=sr))
     if duration_seconds + 1e-6 < duration_floor:
-        raise ValueError(
-            f"Audio is too short for reliable analysis ({duration_seconds:.3f}s)."
+        raise BridgeError(
+            "TOO_SHORT", f"Audio is too short for reliable analysis ({duration_seconds:.3f}s)."
         )
 
     rms = float(np.sqrt(np.mean(np.square(y))))
     if rms < DEFAULT_SILENCE_RMS:
-        raise ValueError("Audio content is too silent for reliable analysis.")
+        raise BridgeError("TOO_SILENT", "Audio content is too silent for reliable analysis.")
 
     _progress("Estimating tempo…", progress)
     tempo_started = time.perf_counter()
@@ -453,14 +515,26 @@ def main() -> int:
         )
     except KeyboardInterrupt:
         print("Interrupted.", file=sys.stderr)
+        if args.json:
+            print(_error_envelope("INTERRUPTED", "Interrupted."), flush=True)
         return 130
     except (FileNotFoundError, IsADirectoryError, ValueError, OSError) as error:
         print(str(error), file=sys.stderr)
+        if args.json:
+            # stdout carries the code; stderr keeps the prose. The C++ runner
+            # reads stdout in --json mode, so a caller gets a machine-readable
+            # reason without parsing an error string.
+            print(
+                _error_envelope(_error_code(error), str(error)),
+                flush=True,
+            )
         return 1
     except Exception as error:
         if _debug_enabled():
             raise
         print(str(error), file=sys.stderr)
+        if args.json:
+            print(_error_envelope(_error_code(error), str(error)), flush=True)
         return 1
 
     if args.json:

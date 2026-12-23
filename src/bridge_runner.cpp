@@ -13,6 +13,7 @@
 #include <fcntl.h>
 #include <filesystem>
 #include <iostream>
+#include <optional>
 #include <poll.h>
 #include <spawn.h>
 #include <stdexcept>
@@ -289,6 +290,46 @@ std::string single_error_line(const ProcessResult& result) {
   return strip_error_prefix(text);
 }
 
+// Find `"key":"` and return the value that follows, or nullopt. The child's
+// emitter pins separators and key order and collapses whitespace, so a plain
+// substring scan is enough; there is no JSON library here and adding one for a
+// single flat object would be the heavier dependency.
+std::optional<std::string> json_string_field(const std::string& text, const std::string& key) {
+  const std::string needle = "\"" + key + "\":\"";
+  const auto start = text.find(needle);
+  if (start == std::string::npos) {
+    return std::nullopt;
+  }
+  const auto value_start = start + needle.size();
+  for (std::size_t i = value_start; i < text.size(); ++i) {
+    if (text[i] == '\\') {
+      ++i;  // skip the escaped character
+      continue;
+    }
+    if (text[i] == '"') {
+      return text.substr(value_start, i - value_start);
+    }
+  }
+  return std::nullopt;
+}
+
+// Recognise the child's error envelope. Returns nullopt when stdout is not one,
+// which covers every non-JSON failure path and any child older than the
+// envelope.
+std::optional<std::pair<std::string, std::string>> parse_error_envelope(
+    const std::string& stdout_text) {
+  const std::string trimmed = trim_copy(stdout_text);
+  if (trimmed.rfind("{\"ok\":false,", 0) != 0) {
+    return std::nullopt;
+  }
+  const auto code = json_string_field(trimmed, "error_code");
+  const auto message = json_string_field(trimmed, "message");
+  if (!code || !message) {
+    return std::nullopt;
+  }
+  return std::pair<std::string, std::string>(*code, *message);
+}
+
 void read_available(int fd, std::string& dest, bool& eof) {
   std::array<char, 4096> buffer{};
   while (true) {
@@ -534,7 +575,15 @@ std::string run_analysis(const char* argv0, const std::string& audio_file, bool 
                              std::to_string(result.term_signal));
   }
   if (result.exit_status != 0) {
-    throw std::runtime_error(single_error_line(result));
+    // Prefer the structured envelope when the child reported one in --json
+    // mode. Fall back to collapsing whatever it printed, which is what a crash
+    // before the envelope, a signal, or a pre-envelope script produces.
+    if (json_output) {
+      if (const auto envelope = parse_error_envelope(result.stdout_text); envelope) {
+        throw AnalysisError(envelope->first, envelope->second);
+      }
+    }
+    throw AnalysisError("ANALYSIS_FAILED", single_error_line(result));
   }
   if (!result.stderr_text.empty()) {
     std::cerr << result.stderr_text;
