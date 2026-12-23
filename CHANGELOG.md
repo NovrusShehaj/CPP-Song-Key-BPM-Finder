@@ -10,7 +10,7 @@ Nothing pending.
 
 ## [0.1.1] - 2026-12-23
 
-The first tagged release. Annotated tag `v0.1.1` on `bfb7c26`.
+The first tagged release. Annotated tag `v0.1.1`.
 
 ### Fixed
 
