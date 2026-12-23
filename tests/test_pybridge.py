@@ -14,6 +14,47 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import PyBridge  # noqa: E402
 
 
+def test_bridge_error_stays_a_value_error():
+    """Callers and tests that catch ValueError must keep working."""
+    assert issubclass(PyBridge.BridgeError, ValueError)
+
+
+@pytest.mark.parametrize(
+    ("error", "code"),
+    [
+        (PyBridge.BridgeError("TOO_SHORT", "x"), "TOO_SHORT"),
+        (FileNotFoundError("x"), "FILE_NOT_FOUND"),
+        (IsADirectoryError("x"), "IS_A_DIRECTORY"),
+        (OSError("x"), "OS_ERROR"),
+        (ValueError("x"), "INVALID_AUDIO"),
+        (RuntimeError("x"), "ANALYSIS_FAILED"),
+    ],
+)
+def test_error_codes_are_stable(error: BaseException, code: str):
+    assert PyBridge._error_code(error) == code
+
+
+def test_success_payload_carries_the_ok_flag(am_120_wav: Path):
+    """The ok flag must be present on success, not only on failure.
+
+    The failure envelope carries "ok": false. If the success object omitted the
+    key entirely, a caller writing payload.get("ok") would read a missing key as
+    falsy and treat a successful analysis as a failure.
+    """
+    result = PyBridge.analyze_audio(str(am_120_wav))
+    assert result["ok"] is True
+    assert "error_code" not in result
+
+
+def test_error_envelope_is_a_single_line_with_pinned_separators():
+    """The C++ runner scans for these exact key forms; whitespace would break it."""
+    envelope = PyBridge._error_envelope("TOO_SHORT", "  Audio is   too\nshort  ")
+    assert "\n" not in envelope
+    assert envelope == (
+        '{"ok":false,"error_code":"TOO_SHORT","message":"Audio is too short"}'
+    )
+
+
 def test_normalize_produces_unit_vector():
     normalized = PyBridge._normalize(np.array([3.0, 4.0]))
     assert math.isclose(float(np.linalg.norm(normalized)), 1.0, rel_tol=1e-9)
@@ -29,8 +70,10 @@ def test_estimate_key_matches_rotated_minor_profile():
     key, score, confidence, alternate = PyBridge._estimate_key(chroma)
     assert key == "A minor"
     assert score == pytest.approx(1.0, abs=1e-9)
-    assert confidence >= 0
-    assert alternate
+    # The gap to the second-best key is small: the KS major and minor profiles
+    # are close to each other, so a pure-tone clip is not a decisive key vote.
+    assert confidence == pytest.approx(0.03657762074929105, abs=1e-12)
+    assert alternate == "C major"
 
 
 def test_estimate_key_matches_rotated_major_profile():
@@ -38,8 +81,51 @@ def test_estimate_key_matches_rotated_major_profile():
     key, score, confidence, alternate = PyBridge._estimate_key(chroma)
     assert key == "G major"
     assert score == pytest.approx(1.0, abs=1e-9)
-    assert confidence >= 0
+    assert confidence == pytest.approx(0.03657762074929116, abs=1e-12)
+    assert alternate == "E minor"
+
+
+def test_estimate_key_orders_the_runner_up_by_score():
+    """A chroma vector that is not a profile still has a defined runner-up."""
+    chroma = np.array([[0.3], [0.1], [0.5], [0.2], [0.4], [0.1],
+                       [0.2], [0.6], [0.1], [0.3], [0.2], [0.1]])
+    key, score, confidence, alternate = PyBridge._estimate_key(chroma)
+    assert key
     assert alternate
+    assert key != alternate
+    assert score > 0.0
+    assert confidence >= 0.0
+
+
+@pytest.mark.parametrize(
+    ("confidence", "label"),
+    [(-1.0, "low"), (0.0, "low"), (0.049, "low"), (0.05, "medium"),
+     (0.119, "medium"), (0.12, "high"), (1.0, "high")],
+)
+def test_confidence_label_thresholds(confidence: float, label: str):
+    assert PyBridge._confidence_label(confidence) == label
+
+
+def test_format_human_readable_includes_all_fields_and_the_unvalidated_caveat():
+    result = {
+        "bpm": 120.0,
+        "bpm_candidates": [60.0, 120.0, 240.0],
+        "key": "A minor",
+        "alternate_key": "C major",
+        "key_score": 0.91234,
+        "key_confidence": 0.2,
+        "sample_rate": 44100,
+        "analysis_sample_rate": 22050,
+        "duration_seconds": 8.5,
+    }
+    text = PyBridge._format_human_readable(result)
+    assert "BPM: 120.00" in text
+    assert "BPM candidates: 60.00, 120.00, 240.00" in text
+    assert "Key: A minor" in text
+    assert "Alternate key: C major" in text
+    assert "Key score: 0.9123" in text
+    assert "high, unvalidated" in text
+    assert "Duration (seconds): 8.50" in text
 
 
 def test_analyze_audio_missing_file_raises():

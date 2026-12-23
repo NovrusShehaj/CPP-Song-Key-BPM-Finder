@@ -48,7 +48,6 @@ def generated_dir() -> Path:
 def am_120_wav(generated_dir: Path) -> Path:
     path = generated_dir / "test-tone-a-minor-120bpm.wav"
     write_named_fixture(path, "K1")
-    os.environ.setdefault("KEY_BPM_SAMPLE", str(path))
     return path
 
 
@@ -58,3 +57,21 @@ def keybpm_binary() -> Path:
     if binary is None:
         pytest.skip("Key-BpmFinder binary is not built")
     return binary
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config) -> None:
+    """Fail loudly when the binary-gated suite silently skipped.
+
+    Without this, a run with no build and no KEY_BPM_BINARY reports green while
+    testing none of the C++ layer, because every CLI test skips on the missing
+    fixture. CI sets KEY_BPM_REQUIRE_BINARY=1 to turn that into an error.
+    """
+    skipped = len(terminalreporter.stats.get("skipped", []))
+    if skipped and os.environ.get("KEY_BPM_REQUIRE_BINARY") == "1":
+        terminalreporter.write_sep(
+            "=",
+            f"{skipped} test(s) skipped: the Key-BpmFinder binary was not found. "
+            "KEY_BPM_REQUIRE_BINARY=1 requires the binary-gated suite to run.",
+            red=True,
+        )
+        pytest.exit(f"{skipped} binary-gated tests skipped", returncode=1)

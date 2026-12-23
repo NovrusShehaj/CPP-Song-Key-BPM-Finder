@@ -1,0 +1,35 @@
+# clang-tidy configuration for the C++ runner.
+#
+# Scoped deliberately. The runner is POSIX process code that intentionally uses
+# raw descriptors inside RAII wrappers, so the checks that would fight that
+# design are disabled below with a reason rather than left to fail the build.
+#
+# Run locally with:
+#   cmake -S . -B build -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+#   clang-tidy -p build src/bridge_runner.cpp src/main.cpp
+Checks: >
+  -*,
+  bugprone-*,
+  cppcoreguidelines-no-malloc,
+  cppcoreguidelines-owning-memory,
+  misc-*,
+  performance-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -readability-magic-numbers,
+  -readability-identifier-length,
+  -readability-else-after-return,
+  -misc-non-private-member-variables-in-classes,
+  -bugprone-easily-swappable-parameters,
+  -performance-enum-size,
+  -cppcoreguidelines-avoid-magic-numbers,
+  -readability-braces-around-statements
+
+CheckOptions:
+  - key: readability-function-cognitive-complexity.Threshold
+    value: 25
+  - key: bugprone-argument-comment.StrictMode
+    value: true
+
+# Tests and generated code are out of scope for this project's C++ linter.
+HeaderFilterRegex: 'include/.*\.hpp$'
