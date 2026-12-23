@@ -65,23 +65,21 @@ Ordered by value per unit of effort.
    `KEY_BPM_MAX_BYTES` path, JSON schema completeness at CLI level (`key_score`, `alternate_key`,
    `bpm_candidates`, and the new `ok` flag), the flat-denominator branch of `_parabolic_peak_offset`,
    and `_probe_native`'s fallback.
-2. **A GitHub Release.** The tag and CHANGELOG exist; a published release with notes does not. A
-   `gh release create` against the tag is enough at this stage.
-3. **clang-tidy in CI.** The config is committed and scoped with a reason for each disabled check,
+2. **clang-tidy in CI.** The config is committed and scoped with a reason for each disabled check,
    but not wired into a job. That needs clang-tidy installed on a C++ runner, so it is a new job
    rather than a line in an existing one.
-4. **Pinned GitHub Actions.** `actions/checkout@v4` and `actions/setup-python@v5` emit Node.js 20
+3. **Pinned GitHub Actions.** `actions/checkout@v4` and `actions/setup-python@v5` emit Node.js 20
    deprecation warnings on every run. Bump both; CI is otherwise quiet.
-5. **Two commit identities in history.** 13 commits are on the GitHub noreply address and 2 on a
+4. **Two commit identities in history.** 13 commits are on the GitHub noreply address and 2 on a
    personal Gmail that is public. Fixing it means rewriting history, which rewrites every SHA and
    invalidates this branch. Only worth doing on a repo with no downstream clones.
-6. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
+5. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
    on a pure tone, which is the documented ambiguity. Research backlog, not a v0.1 blocker.
 
 ### Resolved, kept for the record
 
-- **Release mechanics.** CHANGELOG.md exists and `v0.1.1` is tagged. A published GitHub Release is
-  still open above.
+- **Release mechanics.** CHANGELOG.md exists, `v0.1.1` is tagged, and the GitHub Release with notes
+  is published.
 - **Version in two places.** Fixed: the header fallback is gone and the macro is required.
 - **Structured child error contract.** Fixed, and then found broken on the success side: the failure
   envelope set `"ok": false` while the success object had no `ok` key, so `payload.get("ok")` was
