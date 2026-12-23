@@ -454,7 +454,11 @@ def analyze_audio(
             file=sys.stderr,
         )
 
+    # "ok" must be present on the success payload too. The failure envelope
+    # carries "ok": false, and a caller who writes payload.get("ok") would read
+    # a missing key as falsy and treat a successful analysis as a failure.
     return {
+        "ok": True,
         "bpm": bpm,
         "bpm_candidates": bpm_candidates,
         "bpm_confidence": bpm_confidence,
