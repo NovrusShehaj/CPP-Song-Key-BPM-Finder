@@ -182,35 +182,6 @@ std::string strip_error_prefix(std::string text) {
   return text;
 }
 
-// Collapse a child's diagnostic output into the single line the CLI contract
-// promises. Two cases need it: a child that dies before printing anything
-// (exit 1, empty stderr) and a child that dies with a raw traceback, whose
-// first line is "Traceback (most recent call last):" and whose last line
-// contains the substring "Error:" — so passing it through breaks both the
-// single-error-line invariant and the "no traceback to the user" promise.
-std::string single_error_line(const ProcessResult& result) {
-  const std::string raw = result.stderr_text.empty() ? result.stdout_text : result.stderr_text;
-  const std::string text = trim_copy(raw);
-
-  if (text.empty()) {
-    return "Audio analysis failed (exit status " + std::to_string(result.exit_status) + ").";
-  }
-  const std::string traceback = "Traceback (most recent call last):";
-  if (text.rfind(traceback, 0) == 0) {
-    const auto last_break = text.find_last_of('\n');
-    if (last_break != std::string::npos) {
-      // Last line of a Python traceback is the exception itself, e.g.
-      // "ModuleNotFoundError: No module named 'librosa'".
-      std::string detail = strip_error_prefix(text.substr(last_break + 1));
-      if (!detail.empty()) {
-        return "Audio analysis failed in the Python bridge: " + detail;
-      }
-    }
-    return "Audio analysis failed in the Python bridge (see KEYBPM_DEBUG for the traceback).";
-  }
-  return strip_error_prefix(text);
-}
-
 std::filesystem::path executable_path(const char* argv0) {
 #if defined(__linux__)
   std::error_code ec;
@@ -282,6 +253,35 @@ struct ProcessResult {
   int term_signal = 0;
   bool timed_out = false;
 };
+
+// Collapse a child's diagnostic output into the single line the CLI contract
+// promises. Two cases need it: a child that dies before printing anything
+// (exit 1, empty stderr) and a child that dies with a raw traceback, whose
+// first line is "Traceback (most recent call last):" and whose last line
+// contains the substring "Error:" — so passing it through breaks both the
+// single-error-line invariant and the "no traceback to the user" promise.
+std::string single_error_line(const ProcessResult& result) {
+  const std::string raw = result.stderr_text.empty() ? result.stdout_text : result.stderr_text;
+  const std::string text = trim_copy(raw);
+
+  if (text.empty()) {
+    return "Audio analysis failed (exit status " + std::to_string(result.exit_status) + ").";
+  }
+  const std::string traceback = "Traceback (most recent call last):";
+  if (text.rfind(traceback, 0) == 0) {
+    const auto last_break = text.find_last_of('\n');
+    if (last_break != std::string::npos) {
+      // Last line of a Python traceback is the exception itself, e.g.
+      // "ModuleNotFoundError: No module named 'librosa'".
+      const std::string detail = strip_error_prefix(text.substr(last_break + 1));
+      if (!detail.empty()) {
+        return "Audio analysis failed in the Python bridge: " + detail;
+      }
+    }
+    return "Audio analysis failed in the Python bridge (see KEYBPM_DEBUG for the traceback).";
+  }
+  return strip_error_prefix(text);
+}
 
 void read_available(int fd, std::string& dest, bool& eof) {
   std::array<char, 4096> buffer{};
