@@ -6,8 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Everything below lands in the first tagged release, `v0.1.1`. Until that tag exists, treat these
-notes as pending.
+Nothing pending.
+
+## [0.1.1] - 2026-12-23
+
+The first tagged release. Annotated tag `v0.1.1` on `bfb7c26`.
 
 ### Fixed
 
@@ -80,5 +83,6 @@ estimation via librosa, numpy, and soundfile.
 - CMake build with optional ASan/UBSan and an install layout of `bin/Key-BpmFinder` plus
   `share/keybpm/PyBridge.py`.
 
-[Unreleased]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/compare/v0.1.0...HEAD
-[0.1.0]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/tree/v0.1.0
+[Unreleased]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/compare/v0.1.1...HEAD
+[0.1.1]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/releases/tag/v0.1.1
+[0.1.0]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/tree/8a6be90
