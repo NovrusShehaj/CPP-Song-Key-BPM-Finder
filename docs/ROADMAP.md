@@ -64,15 +64,10 @@ Ordered by value per unit of effort.
    runner from deadlocking when a child fills a 4096-byte pipe buffer. Nothing drives it, and it
    is genuinely hard to provoke from a test: it needs a child that writes more than the pipe
    buffer while the parent is not reading. Low priority now that the rest is covered.
-2. **clang-tidy in CI.** The config is committed and scoped with a reason for each disabled check,
-   but not wired into a job. That needs clang-tidy installed on a C++ runner, so it is a new job
-   rather than a line in an existing one.
-3. **Pinned GitHub Actions.** `actions/checkout@v4` and `actions/setup-python@v5` emit Node.js 20
-   deprecation warnings on every run. Bump both; CI is otherwise quiet.
-4. **Two commit identities in history.** 13 commits are on the GitHub noreply address and 2 on a
+2. **Two commit identities in history.** 13 commits are on the GitHub noreply address and 2 on a
    personal Gmail that is public. Fixing it means rewriting history, which rewrites every SHA and
    invalidates this branch. Only worth doing on a repo with no downstream clones.
-5. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
+3. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
    on a pure tone, which is the documented ambiguity. Research backlog, not a v0.1 blocker.
 
 ### Resolved, kept for the record
@@ -95,6 +90,20 @@ Ordered by value per unit of effort.
   themselves: the stub's success payload was missing three documented fields, so a schema test
   would have failed for a reason unrelated to the runner; and both signal tests accepted any
   non-zero exit, so they passed even when the binary crashed for an unrelated reason.
+- **Pinned GitHub Actions.** `actions/checkout` and `actions/setup-python` are both on v7 across all
+  five jobs; the Node.js 20 deprecation warning is gone. Checkout v7's breaking change is the safer
+  `pull_request_target` default, which this workflow does not use.
+- **clang-tidy in CI.** A `lint-cpp` job runs it against a CMake-generated compile database with
+  `--warnings-as-errors='*'`, so it fails on findings instead of reporting green. Two things were
+  only discoverable by running it: the pip package is a launcher that installs the binary to
+  `~/.local/bin` rather than the venv, and linting without a compile database produced 527
+  warnings of include-path noise on one file. Wiring it found four real findings in POSIX-only code
+  that cannot be compiled on a Windows host: a redundant `environ` declaration, a signed-bitwise OR
+  on `fcntl` flags, and two signed-bitwise tests of the poll event masks. The first fix for the
+  `environ` guard broke the macOS build, because macOS defines `__unix__` but its `<unistd.h>` does
+  not declare `environ`; the guard now keys on `__linux__`. The config records a reason for every
+  disabled check, and the complexity threshold sits just above the current peak rather than being
+  switched off, so a new hot spot still gets flagged.
 
 ## Deferred on purpose
 
