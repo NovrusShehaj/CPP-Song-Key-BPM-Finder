@@ -96,6 +96,11 @@ def main() -> int:
         "sample_rate": 22050,
         "analysis_sample_rate": 22050,
         "duration_seconds": 8.0,
+        # The effective limits the run was checked against. The README's field
+        # table documents these, and the schema test compares the two.
+        "max_bytes": 52428800,
+        "max_duration_sec": 600.0,
+        "min_duration_sec": 2.0,
     }
     if "--json" in sys.argv:
         print(json.dumps(payload))
