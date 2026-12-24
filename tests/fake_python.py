@@ -50,6 +50,34 @@ def main() -> int:
     if mode == "signal":
         os.kill(os.getpid(), 9)
         return 1
+    if mode == "flood":
+        # Write far more than the pipe buffer (64 KiB on Linux) so the parent's
+        # non-blocking read hits EAGAIN rather than draining in one go. The
+        # runner must interleave reads across both pipes instead of deadlocking
+        # on one full buffer while the other waits to be serviced.
+        payload_bytes = int(os.environ.get("KEY_BPM_FAKE_FLOOD_BYTES", "262144"))
+        filler = "x" * 4096
+        for _ in range(payload_bytes // len(filler)):
+            sys.stdout.write(filler)
+            sys.stdout.flush()
+        print("FLOOD_DONE")
+        return 0
+    if mode == "flood-both":
+        # Interleave stdout and stderr so both pipes are near-full at the same
+        # moment. Filling one at a time would not exercise the poll loop's
+        # handling of two simultaneously blocked streams.
+        payload_bytes = int(os.environ.get("KEY_BPM_FAKE_FLOOD_BYTES", "262144"))
+        half = payload_bytes // 2
+        filler = "x" * 4096
+        rounds = half // len(filler)
+        for _ in range(rounds):
+            sys.stdout.write(filler)
+            sys.stdout.flush()
+            sys.stderr.write(filler)
+            sys.stderr.flush()
+        print("STDOUT_DONE")
+        print("STDERR_DONE", file=sys.stderr)
+        return 0
     if mode == "warn":
         print("UserWarning: injected warning", file=sys.stderr)
 

@@ -64,10 +64,7 @@ Ordered by value per unit of effort.
    runner from deadlocking when a child fills a 4096-byte pipe buffer. Nothing drives it, and it
    is genuinely hard to provoke from a test: it needs a child that writes more than the pipe
    buffer while the parent is not reading. Low priority now that the rest is covered.
-2. **Two commit identities in history.** 13 commits are on the GitHub noreply address and 2 on a
-   personal Gmail that is public. Fixing it means rewriting history, which rewrites every SHA and
-   invalidates this branch. Only worth doing on a repo with no downstream clones.
-3. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
+2. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
    on a pure tone, which is the documented ambiguity. Research backlog, not a v0.1 blocker.
 
 ### Resolved, kept for the record
@@ -104,6 +101,12 @@ Ordered by value per unit of effort.
   not declare `environ`; the guard now keys on `__linux__`. The config records a reason for every
   disabled check, and the complexity threshold sits just above the current peak rather than being
   switched off, so a new hot spot still gets flagged.
+- **Two commit identities.** Two commits carried a personal Gmail as both author and committer. Both
+  were rewritten to the GitHub noreply address with `git filter-branch`; every commit tree was
+  compared before and after to confirm only identities changed. Rewriting author alone would have
+  left the address in the committer field, and `filter-branch`'s own `refs/original/` backups kept
+  the old objects reachable until they were deleted and the repo garbage-collected. Every SHA
+  changed, so the `v0.1.1` tag was re-pointed and force-pushed alongside `main`.
 
 ## Deferred on purpose
 
