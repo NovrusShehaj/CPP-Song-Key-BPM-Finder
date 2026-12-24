@@ -6,6 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+Nothing pending.
+
+## [0.1.2] - 2026-12-24
+
 ### Fixed
 
 - **Signed-bitwise uses in the POSIX process layer.** `set_nonblocking()` OR-ed an `fcntl` result
@@ -30,7 +34,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- `actions/checkout` and `actions/setup-python` are on v7 across all five jobs; the Node.js 20
+- `actions/checkout` and `actions/setup-python` are on v7 across all six jobs; the Node.js 20
   deprecation warning is gone.
 - `.clang-tidy` records a reason for every disabled check, and keeps the cognitive-complexity check
   enabled with the threshold just above the current peak rather than switching it off.
@@ -113,6 +117,7 @@ estimation via librosa, numpy, and soundfile.
 - CMake build with optional ASan/UBSan and an install layout of `bin/Key-BpmFinder` plus
   `share/keybpm/PyBridge.py`.
 
-[Unreleased]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/compare/v0.1.1...HEAD
+[Unreleased]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/compare/v0.1.2...HEAD
+[0.1.2]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/releases/tag/v0.1.2
 [0.1.1]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/releases/tag/v0.1.1
 [0.1.0]: https://github.com/NovrusShehaj/CPP-Song-Key-BPM-Finder/tree/8a6be90

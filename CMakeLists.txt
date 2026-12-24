@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.16)
 # Single source of truth for the version. Bump this one line; include/
 # bridge_runner.hpp has no fallback string of its own any more, so a stale
 # version cannot build.
-project(CPPSongKeyBPMFinder VERSION 0.1.1 LANGUAGES CXX)
+project(CPPSongKeyBPMFinder VERSION 0.1.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
