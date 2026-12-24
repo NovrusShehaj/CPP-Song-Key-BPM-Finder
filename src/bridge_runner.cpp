@@ -26,7 +26,13 @@
 #include <mach-o/dyld.h>
 #endif
 
+// Linux glibc declares environ in <unistd.h>; redeclaring it there is redundant
+// and trips readability-redundant-declaration. macOS does NOT declare it, even
+// though it defines __unix__, so the guard keys on __linux__ specifically.
+// Getting this wrong breaks the macOS build, which is how it was found.
+#if !defined(__linux__)
 extern char** environ;
+#endif
 
 namespace keybpm {
 namespace {
@@ -120,7 +126,16 @@ void check_file_action(int rc, const char* what) {
 
 void set_nonblocking(int fd) {
   const int flags = ::fcntl(fd, F_GETFL, 0);
-  if (flags < 0 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+  if (flags < 0) {
+    throw std::runtime_error(std::string("Failed to set non-blocking pipe: ") +
+                             std::strerror(errno));
+  }
+  // O_NONBLOCK is a bit flag, so the OR is done in unsigned to avoid
+  // bugprone-signed-bitwise. The fcntl error is checked above, so flags is
+  // non-negative here and the round trip through unsigned is lossless.
+  const auto with_nonblock =
+      static_cast<unsigned long>(flags) | static_cast<unsigned long>(O_NONBLOCK);
+  if (::fcntl(fd, F_SETFL, static_cast<int>(with_nonblock)) < 0) {
     throw std::runtime_error(std::string("Failed to set non-blocking pipe: ") +
                              std::strerror(errno));
   }
@@ -137,6 +152,9 @@ int env_positive_int(const char* name, int fallback) {
       return parsed;
     }
   } catch (...) {
+    // An unparseable or out-of-range value is not an error: fall through to the
+    // default. Deliberately empty, which is why clang-tidy's empty-catch check
+    // is disabled for this file rather than the code being restructured.
   }
   return fallback;
 }
@@ -152,6 +170,7 @@ std::uintmax_t env_positive_bytes(const char* name, std::uintmax_t fallback) {
       return static_cast<std::uintmax_t>(parsed);
     }
   } catch (...) {
+    // Same contract as env_positive_int above: a bad value falls back.
   }
   return fallback;
 }
@@ -463,10 +482,20 @@ ProcessResult run_process_capture(const std::vector<std::string>& args, int time
         if (index < 0) {
           return;
         }
-        const short revents = fds[index].revents;
-        if (revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+        // The POLL* event masks are signed ints, so the operands of & must be
+        // unsigned to avoid bugprone-signed-bitwise. Widening revents alone is
+        // not enough: the check flags whichever operand is signed. pollfd::
+        // revents is never negative in practice, so the cast is lossless.
+        const unsigned revents = static_cast<unsigned>(fds[index].revents);
+        constexpr unsigned kReadable =
+            static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP) |
+            static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLNVAL);
+        constexpr unsigned kClosedOrErrored =
+            static_cast<unsigned>(POLLHUP) | static_cast<unsigned>(POLLERR) |
+            static_cast<unsigned>(POLLNVAL);
+        if (revents & kReadable) {
           read_available(fd.get(), dest, eof);
-          if (revents & (POLLHUP | POLLERR | POLLNVAL)) {
+          if (revents & kClosedOrErrored) {
             eof = true;
           }
         }

@@ -18,10 +18,10 @@ jobs:
       NUMBA_CACHE_DIR: ${{ github.workspace }}/.cache/numba
       TMPDIR: ${{ github.workspace }}/.tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
           cache: pip
@@ -46,16 +46,67 @@ jobs:
           .venv/bin/pytest tests/test_pybridge.py tests/test_corpus.py tests/test_edges.py \
             -v --basetemp="${{ github.workspace }}/.tmp/pytest"
 
+  lint-cpp:
+    name: clang-tidy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+
+      # The pip package is a launcher, not the tool: `install clang-tidy` is a
+      # second step that fetches the binary. It installs to the user bin
+      # directory (~/.local/bin), NOT into the venv, so resolve the path instead
+      # of assuming .venv/bin. Verified against clang-tidy 23.1.8.
+      - name: Install clang-tidy
+        run: |
+          python3 -m venv .venv
+          .venv/bin/pip install --upgrade pip
+          .venv/bin/pip install clang-tools
+          .venv/bin/clang-tools install clang-tidy
+          # Fail here with a clear message rather than exit 127 two steps later.
+          TIDY="$(command -v clang-tidy || true)"
+          if [ -z "${TIDY}" ]; then
+            echo "clang-tidy not on PATH after install." >&2
+            echo "Contents of ~/.local/bin:" >&2
+            ls -la "${HOME}/.local/bin" >&2 || true
+            exit 1
+          fi
+          echo "TIDY_BIN=${TIDY}" >> "${GITHUB_ENV}"
+          "${TIDY}" --version
+
+      # CMake provides the compile database. It has to: bridge_runner.hpp
+      # deliberately #errors without KEYBPM_VERSION, which only CMake injects,
+      # and src/ includes from include/. Linting without a database produces a
+      # wall of bogus include-path errors instead of real findings.
+      - name: Configure (generates compile_commands.json)
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+
+      - name: Run clang-tidy
+        run: |
+          shopt -s nullglob
+          sources=(src/*.cpp)
+          if [ ${#sources[@]} -eq 0 ]; then
+            echo "No .cpp sources found under src/." >&2
+            exit 1
+          fi
+          # --warnings-as-errors= makes the check exit non-zero on findings.
+          # Without it clang-tidy exits 0 and this job is decorative.
+          "${TIDY_BIN}" -p build --warnings-as-errors='*' "${sources[@]}"
+
   lint-python:
     name: ruff
     runs-on: ubuntu-latest
     env:
       PIP_CACHE_DIR: ${{ github.workspace }}/.cache/pip
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -76,10 +127,10 @@ jobs:
       NUMBA_CACHE_DIR: ${{ github.workspace }}/.cache/numba
       TMPDIR: ${{ github.workspace }}/.tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -134,10 +185,10 @@ jobs:
     env:
       TMPDIR: ${{ github.workspace }}/.tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
 
@@ -170,10 +221,10 @@ jobs:
       NUMBA_CACHE_DIR: ${{ github.workspace }}/.cache/numba
       TMPDIR: ${{ github.workspace }}/.tmp
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Set up Python
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
