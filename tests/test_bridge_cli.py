@@ -522,3 +522,64 @@ def test_sigint_forwards_to_child(keybpm_binary: Path, tmp_path: Path):
     # message to explain it instead.
     assert proc.returncode != 0
     assert "timed out" in stderr or "terminated by signal" in stderr
+
+
+@pytest.mark.requires_binary
+def test_child_output_larger_than_the_pipe_buffer(keybpm_binary: Path, tmp_path: Path):
+    """read_available() must survive EAGAIN, not deadlock or drop data.
+
+    Both pipe read ends are set O_NONBLOCK, so once a child writes past the
+    kernel pipe buffer (64 KiB on Linux) a read returns EAGAIN instead of
+    blocking. The runner loops on poll and treats EAGAIN as "nothing more right
+    now", which is the path that keeps it from deadlocking when the child
+    outpaces the parent.
+
+    The child here writes 256 KiB, four times the buffer. If EAGAIN were treated
+    as fatal the run would fail; if it stopped draining the pipes the child would
+    block on a full buffer and the runner would hang until its timeout. Either
+    way this test fails, so a pass means the drain-and-resume path works.
+    """
+    audio = write_wav(tmp_path / "flood.wav", duration=3.0, freqs=(220.0,), kick=False)
+    started = time.monotonic()
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {"KEY_BPM_FAKE_MODE": "flood", "KEY_BPM_FAKE_FLOOD_BYTES": "262144"},
+        timeout=30.0,
+    )
+    elapsed = time.monotonic() - started
+
+    assert result.returncode == 0, result.stderr
+    # Every byte arrived: nothing was dropped when a read came back EAGAIN.
+    assert "FLOOD_DONE" in result.stdout
+    assert len(result.stdout) > 262144, (
+        f"expected at least 256 KiB through the pipe, got {len(result.stdout)}"
+    )
+    # A deadlock would show up as the full timeout; this should be near-instant.
+    assert elapsed < 20.0, f"child outpaced the parent and stalled for {elapsed:.1f}s"
+
+
+@pytest.mark.requires_binary
+def test_both_pipes_fill_at_once_without_deadlock(keybpm_binary: Path, tmp_path: Path):
+    """The two pipes must be serviced together, not one at a time.
+
+    read_available() is called per pipe inside the poll loop. If a full stdout
+    buffer blocked the loop before stderr was ever read, the child's stderr write
+    would fill and block too, and both ends would sit waiting on each other. This
+    writes heavily to stdout AND stderr simultaneously.
+    """
+    audio = write_wav(tmp_path / "both.wav", duration=3.0, freqs=(220.0,), kick=False)
+    result = _run_binary(
+        keybpm_binary,
+        ["--json", str(audio)],
+        {
+            "KEY_BPM_FAKE_MODE": "flood-both",
+            "KEY_BPM_FAKE_FLOOD_BYTES": "262144",
+        },
+        timeout=30.0,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "STDOUT_DONE" in result.stdout
+    assert "STDERR_DONE" in result.stderr
+    assert len(result.stdout) > 262144
+    assert len(result.stderr) > 262144
