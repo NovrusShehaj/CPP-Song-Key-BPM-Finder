@@ -58,13 +58,25 @@ jobs:
           python-version: "3.11"
 
       # The pip package is a launcher, not the tool: `install clang-tidy` is a
-      # second step that fetches the binary. Verified against clang-tidy 23.1.8.
+      # second step that fetches the binary. It installs to the user bin
+      # directory (~/.local/bin), NOT into the venv, so resolve the path instead
+      # of assuming .venv/bin. Verified against clang-tidy 23.1.8.
       - name: Install clang-tidy
         run: |
           python3 -m venv .venv
           .venv/bin/pip install --upgrade pip
           .venv/bin/pip install clang-tools
           .venv/bin/clang-tools install clang-tidy
+          # Fail here with a clear message rather than exit 127 two steps later.
+          TIDY="$(command -v clang-tidy || true)"
+          if [ -z "${TIDY}" ]; then
+            echo "clang-tidy not on PATH after install." >&2
+            echo "Contents of ~/.local/bin:" >&2
+            ls -la "${HOME}/.local/bin" >&2 || true
+            exit 1
+          fi
+          echo "TIDY_BIN=${TIDY}" >> "${GITHUB_ENV}"
+          "${TIDY}" --version
 
       # CMake provides the compile database. It has to: bridge_runner.hpp
       # deliberately #errors without KEYBPM_VERSION, which only CMake injects,
@@ -83,7 +95,7 @@ jobs:
           fi
           # --warnings-as-errors= makes the check exit non-zero on findings.
           # Without it clang-tidy exits 0 and this job is decorative.
-          .venv/bin/clang-tidy -p build --warnings-as-errors='*' "${sources[@]}"
+          "${TIDY_BIN}" -p build --warnings-as-errors='*' "${sources[@]}"
 
   lint-python:
     name: ruff
