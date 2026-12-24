@@ -137,6 +137,9 @@ int env_positive_int(const char* name, int fallback) {
       return parsed;
     }
   } catch (...) {
+    // An unparseable or out-of-range value is not an error: fall through to the
+    // default. Deliberately empty, which is why clang-tidy's empty-catch check
+    // is disabled for this file rather than the code being restructured.
   }
   return fallback;
 }
@@ -152,6 +155,7 @@ std::uintmax_t env_positive_bytes(const char* name, std::uintmax_t fallback) {
       return static_cast<std::uintmax_t>(parsed);
     }
   } catch (...) {
+    // Same contract as env_positive_int above: a bad value falls back.
   }
   return fallback;
 }
