@@ -59,12 +59,7 @@ Closed during the 2026-12 review, with tests:
 
 Ordered by value per unit of effort.
 
-1. **`EAGAIN`/`EWOULDBLOCK` pipe handling.** The last piece of the old coverage item.
-   `read_available()` returns early when a pipe would block, which is the path that keeps the
-   runner from deadlocking when a child fills a 4096-byte pipe buffer. Nothing drives it, and it
-   is genuinely hard to provoke from a test: it needs a child that writes more than the pipe
-   buffer while the parent is not reading. Low priority now that the rest is covered.
-2. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
+1. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
    on a pure tone, which is the documented ambiguity. Research backlog, not a v0.1 blocker.
 
 ### Resolved, kept for the record
@@ -101,6 +96,13 @@ Ordered by value per unit of effort.
   not declare `environ`; the guard now keys on `__linux__`. The config records a reason for every
   disabled check, and the complexity threshold sits just above the current peak rather than being
   switched off, so a new hot spot still gets flagged.
+- **`EAGAIN`/`EWOULDBLOCK` pipe handling.** `read_available()` returns early when a pipe would
+  block, which is what keeps the runner from deadlocking when a child outpaces the parent. Two
+  binary-gated tests now drive it: one child writes 256 KiB to stdout, four times the 64 KiB Linux
+  pipe buffer, and the test asserts every byte arrives inside the timeout; a second interleaves
+  stdout and stderr so both buffers fill at once, which is the case a per-pipe loop can deadlock on.
+  An earlier draft of this entry described the buffer as 4096 bytes; that is the read buffer size in
+  `read_available()`, not the kernel pipe capacity the child overflows.
 - **Two commit identities.** Two commits carried a personal Gmail as both author and committer. Both
   were rewritten to the GitHub noreply address with `git filter-branch`; every commit tree was
   compared before and after to confirm only identities changed. Rewriting author alone would have
