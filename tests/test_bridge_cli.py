@@ -581,5 +581,9 @@ def test_both_pipes_fill_at_once_without_deadlock(keybpm_binary: Path, tmp_path:
     assert result.returncode == 0, result.stderr
     assert "STDOUT_DONE" in result.stdout
     assert "STDERR_DONE" in result.stderr
-    assert len(result.stdout) > 262144
-    assert len(result.stderr) > 262144
+    # The stub splits the requested total across the two streams, so each
+    # carries about half of 262144. Assert per-stream on that half, and the
+    # combined total against the full budget.
+    assert len(result.stdout) > 131072
+    assert len(result.stderr) > 131072
+    assert len(result.stdout) + len(result.stderr) > 262144
