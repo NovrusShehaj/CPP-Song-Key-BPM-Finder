@@ -26,7 +26,12 @@
 #include <mach-o/dyld.h>
 #endif
 
+// environ is declared by <unistd.h> on POSIX platforms. Declaring it again here
+// is redundant and trips readability-redundant-declaration; it is kept only for
+// platforms whose unistd does not expose it, which is why the guard exists.
+#if !defined(__unix__) && !defined(__APPLE__)
 extern char** environ;
+#endif
 
 namespace keybpm {
 namespace {
@@ -120,7 +125,16 @@ void check_file_action(int rc, const char* what) {
 
 void set_nonblocking(int fd) {
   const int flags = ::fcntl(fd, F_GETFL, 0);
-  if (flags < 0 || ::fcntl(fd, F_SETFL, flags | O_NONBLOCK) < 0) {
+  if (flags < 0) {
+    throw std::runtime_error(std::string("Failed to set non-blocking pipe: ") +
+                             std::strerror(errno));
+  }
+  // O_NONBLOCK is a bit flag, so the OR is done in unsigned to avoid
+  // bugprone-signed-bitwise. The fcntl error is checked above, so flags is
+  // non-negative here and the round trip through unsigned is lossless.
+  const auto with_nonblock =
+      static_cast<unsigned long>(flags) | static_cast<unsigned long>(O_NONBLOCK);
+  if (::fcntl(fd, F_SETFL, static_cast<int>(with_nonblock)) < 0) {
     throw std::runtime_error(std::string("Failed to set non-blocking pipe: ") +
                              std::strerror(errno));
   }
@@ -467,7 +481,10 @@ ProcessResult run_process_capture(const std::vector<std::string>& args, int time
         if (index < 0) {
           return;
         }
-        const short revents = fds[index].revents;
+        // pollfd::revents is a short per POSIX. Testing it against the event
+        // masks is a bit operation, so widen to unsigned first to avoid
+        // bugprone-signed-bitwise. revents is never negative in practice.
+        const unsigned short revents = static_cast<unsigned short>(fds[index].revents);
         if (revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
           read_available(fd.get(), dest, eof);
           if (revents & (POLLHUP | POLLERR | POLLNVAL)) {
