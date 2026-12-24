@@ -6,7 +6,37 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
-Nothing pending.
+### Fixed
+
+- **Signed-bitwise uses in the POSIX process layer.** `set_nonblocking()` OR-ed an `fcntl` result
+  with `O_NONBLOCK`, and the poll loop tested `pollfd::revents` (a `short` per POSIX) against the
+  event masks. clang-tidy flags both. The `fcntl` error is now checked before the flags are widened
+  to `unsigned long`, so the conversion cannot carry a `-1`, and the poll masks are `constexpr
+  unsigned` constants. No behaviour change.
+- **A redundant `environ` declaration.** `<unistd.h>` already declares it on Linux glibc. The
+  declaration is now guarded to the platforms that need it.
+
+### Added
+
+- **clang-tidy in CI.** A `lint-cpp` job lints against a CMake-generated compile database with
+  `--warnings-as-errors='*'`, so it fails on findings instead of reporting green. Wiring it found the
+  four issues above, all in code that cannot be compiled on a Windows host.
+- **Test coverage for paths that had none.** SIGTERM forwarding, the child-dies-by-signal branch,
+  the C++ `KEY_BPM_MAX_BYTES` cap including a boundary case at exactly the limit, CLI-level JSON
+  schema completeness, `_parabolic_peak_offset`'s flat-denominator and clamp branches,
+  `_probe_native`'s fallback, and `EAGAIN` on both child output pipes. The pipe tests have a child
+  write 256 KiB — four times the 64 KiB Linux pipe buffer — and a second one fills stdout and stderr
+  at once, which is the case a per-pipe loop can deadlock on.
+
+### Changed
+
+- `actions/checkout` and `actions/setup-python` are on v7 across all five jobs; the Node.js 20
+  deprecation warning is gone.
+- `.clang-tidy` records a reason for every disabled check, and keeps the cognitive-complexity check
+  enabled with the threshold just above the current peak rather than switching it off.
+- The README's JSON field table documents `max_bytes`, `max_duration_sec` and `min_duration_sec`,
+  which the bridge emits but the table omitted. The schema test now reads that table instead of
+  keeping its own copy of the list, so a field cannot be added to one and not the other.
 
 ## [0.1.1] - 2026-12-23
 

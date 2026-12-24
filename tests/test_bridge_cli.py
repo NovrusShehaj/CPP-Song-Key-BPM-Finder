@@ -455,34 +455,50 @@ def test_cpp_size_cap_at_the_limit_is_accepted(keybpm_binary: Path, tmp_path: Pa
     assert json.loads(result.stdout)["key"] == "A minor"
 
 
+README_PATH = Path(__file__).resolve().parents[1] / "README.md"
+
+
+def _readme_documented_fields() -> set[str]:
+    """Read the JSON field names straight out of the README's field table.
+
+    This used to be a hand-copied set in the test, which is how three emitted
+    fields (max_bytes, max_duration_sec, min_duration_sec) went undocumented
+    without the schema test noticing: the test and the doc held two copies of
+    the same list and both were wrong. Reading the table means a field added to
+    the code but not the doc fails here, and vice versa.
+    """
+    text = README_PATH.read_text(encoding="utf-8")
+    section = text.split("## JSON fields", 1)
+    if len(section) < 2:
+        raise AssertionError("README has no '## JSON fields' section")
+    table = section[1].split("## ", 1)[0]
+    return set(re.findall(r"^\|\s*`(\w+)`\s*\|", table, re.M))
+
+
 @pytest.mark.requires_binary
 def test_json_schema_is_complete_through_the_binary(keybpm_binary: Path, tmp_path: Path):
-    """Every documented field must survive the trip through the binary.
+    """The stub's payload must match the README field table exactly.
 
-    The Python-level tests assert these fields on analyze_audio()'s return
-    value. Nothing proved the runner passes them through, and the README's
-    field table is a promise about stdout, not about a dict.
+    Two directions matter. A documented field the child omits means the runner
+    dropped it. An emitted field the README omits means the doc drifted, which is
+    the failure this test was previously blind to.
     """
     audio = write_wav(tmp_path / "schema.wav", duration=3.0, freqs=(220.0,), kick=False)
     result = _run_binary(keybpm_binary, ["--json", str(audio)])
     assert result.returncode == 0, result.stderr
     payload = json.loads(result.stdout)
 
-    documented = {
-        "ok",
-        "bpm",
-        "bpm_candidates",
-        "bpm_confidence",
-        "key",
-        "alternate_key",
-        "key_score",
-        "key_confidence",
-        "sample_rate",
-        "analysis_sample_rate",
-        "duration_seconds",
-    }
+    documented = _readme_documented_fields()
+    assert documented, "found no fields in the README table; the regex or the heading moved"
+
     missing = documented - payload.keys()
     assert not missing, f"documented JSON fields missing from stdout: {sorted(missing)}"
+
+    extra = payload.keys() - documented
+    assert not extra, (
+        f"stdout has fields the README does not document: {sorted(extra)}. "
+        "Add them to the '## JSON fields' table."
+    )
 
     assert payload["ok"] is True
     assert payload["key"] == "A minor"

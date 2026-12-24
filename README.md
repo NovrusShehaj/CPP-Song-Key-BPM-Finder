@@ -107,6 +107,13 @@ runner also prints the code on stderr. Human-readable mode prints prose only.
 | `sample_rate` | Native file rate from `soundfile.info` when available |
 | `analysis_sample_rate` | Fixed analysis rate (`22050`) |
 | `duration_seconds` | Duration actually analyzed (capped) |
+| `max_bytes` | Effective file-size cap the run was checked against, echoing `KEY_BPM_MAX_BYTES` |
+| `max_duration_sec` | Effective analyzed-duration cap, echoing `KEY_BPM_MAX_DURATION_SEC` |
+| `min_duration_sec` | Effective minimum duration, echoing `KEY_BPM_MIN_DURATION_SEC` |
+
+The three limit fields echo the values the bridge actually enforced, so a caller can tell which
+enforcement produced a rejection without reading the limits table. The C++ runner enforces
+`KEY_BPM_MAX_BYTES` before it spawns Python; these report the Python side's view of all three.
 
 Human mode also prints `low|medium|high` confidence labels. Those cutovers are
 temporary and **unvalidated**.
