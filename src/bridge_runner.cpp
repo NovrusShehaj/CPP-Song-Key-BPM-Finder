@@ -26,10 +26,11 @@
 #include <mach-o/dyld.h>
 #endif
 
-// environ is declared by <unistd.h> on POSIX platforms. Declaring it again here
-// is redundant and trips readability-redundant-declaration; it is kept only for
-// platforms whose unistd does not expose it, which is why the guard exists.
-#if !defined(__unix__) && !defined(__APPLE__)
+// Linux glibc declares environ in <unistd.h>; redeclaring it there is redundant
+// and trips readability-redundant-declaration. macOS does NOT declare it, even
+// though it defines __unix__, so the guard keys on __linux__ specifically.
+// Getting this wrong breaks the macOS build, which is how it was found.
+#if !defined(__linux__)
 extern char** environ;
 #endif
 
@@ -481,13 +482,20 @@ ProcessResult run_process_capture(const std::vector<std::string>& args, int time
         if (index < 0) {
           return;
         }
-        // pollfd::revents is a short per POSIX. Testing it against the event
-        // masks is a bit operation, so widen to unsigned first to avoid
-        // bugprone-signed-bitwise. revents is never negative in practice.
-        const unsigned short revents = static_cast<unsigned short>(fds[index].revents);
-        if (revents & (POLLIN | POLLHUP | POLLERR | POLLNVAL)) {
+        // The POLL* event masks are signed ints, so the operands of & must be
+        // unsigned to avoid bugprone-signed-bitwise. Widening revents alone is
+        // not enough: the check flags whichever operand is signed. pollfd::
+        // revents is never negative in practice, so the cast is lossless.
+        const unsigned revents = static_cast<unsigned>(fds[index].revents);
+        constexpr unsigned kReadable =
+            static_cast<unsigned>(POLLIN) | static_cast<unsigned>(POLLHUP) |
+            static_cast<unsigned>(POLLERR) | static_cast<unsigned>(POLLNVAL);
+        constexpr unsigned kClosedOrErrored =
+            static_cast<unsigned>(POLLHUP) | static_cast<unsigned>(POLLERR) |
+            static_cast<unsigned>(POLLNVAL);
+        if (revents & kReadable) {
           read_available(fd.get(), dest, eof);
-          if (revents & (POLLHUP | POLLERR | POLLNVAL)) {
+          if (revents & kClosedOrErrored) {
             eof = true;
           }
         }
