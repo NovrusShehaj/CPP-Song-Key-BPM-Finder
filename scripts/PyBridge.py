@@ -199,6 +199,8 @@ def _confidence_label(confidence: float) -> str:
 
 
 def _tempo_candidates(raw_bpm: float) -> list[float]:
+    if not np.isfinite(raw_bpm) or raw_bpm <= 0.0:
+        return []
     candidates: list[float] = []
     for scale in (0.5, 1.0, 2.0):
         value = raw_bpm * scale
@@ -313,6 +315,28 @@ def _choose_tempo_octave(
     return best_index
 
 
+def _tempo_confidence(scores: list[float], selected_index: int) -> float:
+    """Uncalibrated support margin for the tempo actually returned.
+
+    Onset autocorrelation is normalized by its zero-lag energy. A margin
+    between normalized scores keeps both absolute periodic evidence and the
+    octave ambiguity on the same scale. A tracker-preferred octave whose
+    score is lower than another candidate gets zero confidence, not the
+    other candidate's (positive) margin. With only one eligible octave the
+    confidence is its support, not a default 1.0.
+    """
+    if not 0 <= selected_index < len(scores):
+        return 0.0
+    supports = [
+        max(0.0, min(1.0, score)) if np.isfinite(score) else 0.0 for score in scores
+    ]
+    alternate = max(
+        (support for index, support in enumerate(supports) if index != selected_index),
+        default=0.0,
+    )
+    return max(0.0, supports[selected_index] - alternate)
+
+
 def _select_bpm(
     y: np.ndarray,
     sr: int,
@@ -321,23 +345,29 @@ def _select_bpm(
     n_fft: int = N_FFT,
     win_length: int = WIN_LENGTH,
 ) -> tuple[float, list[float], float]:
-    tempo, _ = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop_length)
-    raw_bpm = float(np.atleast_1d(tempo).reshape(-1)[0])
+    tempo, beats = librosa.beat.beat_track(y=y, sr=sr, hop_length=hop_length)
+    tempo_values = np.atleast_1d(tempo).reshape(-1)
+    raw_bpm = float(tempo_values[0]) if tempo_values.size else 0.0
+    # No tempo when the tracker has not identified a positive, finite BPM
+    # and at least two beat locations that could define an interval.
+    if not _tempo_candidates(raw_bpm) or np.asarray(beats).size < 2:
+        return 0.0, [], 0.0
     onset_env = librosa.onset.onset_strength(
         y=y, sr=sr, hop_length=hop_length, n_fft=n_fft, win_length=win_length
     )
+    if onset_env.size < 2 or not np.all(np.isfinite(onset_env)) or np.ptp(onset_env) <= 1e-12:
+        return 0.0, [], 0.0
     ac = _onset_autocorr(onset_env)
+    if ac.size < 2 or not np.all(np.isfinite(ac)) or ac[0] <= 0.0:
+        return 0.0, [], 0.0
     refined_raw = _refine_bpm_from_ac(ac, raw_bpm, sr, hop_length)
     candidates = _tempo_candidates(refined_raw)
+    if not candidates:
+        return 0.0, [], 0.0
     scores = [_score_tempo_ac(ac, sr, candidate, hop_length) for candidate in candidates]
     best_index = _choose_tempo_octave(candidates, scores, refined_raw)
     best_bpm = candidates[best_index]
-    if len(scores) > 1:
-        ordered = sorted(scores, reverse=True)
-        confidence = max(0.0, (ordered[0] - ordered[1]) / (ordered[0] + 1e-12))
-    else:
-        confidence = 1.0
-    return best_bpm, candidates, confidence
+    return best_bpm, candidates, _tempo_confidence(scores, best_index)
 
 
 def _probe_native(path: Path) -> tuple[int | None, float | None]:
@@ -480,10 +510,12 @@ def analyze_audio(
 
 def _format_human_readable(result: dict[str, Any]) -> str:
     label = _confidence_label(float(result["key_confidence"]))
-    candidates = ", ".join(f"{value:.2f}" for value in result["bpm_candidates"])
+    candidates = ", ".join(f"{value:.2f}" for value in result["bpm_candidates"]) or "none"
+    bpm = f"{result['bpm']:.2f}" if result["bpm"] > 0.0 else "not detected"
     return (
-        f"BPM: {result['bpm']:.2f}\n"
+        f"BPM: {bpm}\n"
         f"BPM candidates: {candidates}\n"
+        f"BPM confidence: {result['bpm_confidence']:.4f} (unvalidated)\n"
         f"Key: {result['key']}\n"
         f"Alternate key: {result['alternate_key']}\n"
         f"Key score: {result['key_score']:.4f}\n"

@@ -55,6 +55,12 @@ Closed during the 2026-12 review, with tests:
 - The 82 KB `.cursor/` audit and the 1 MB WAV no test read are gone. Their still-true content is
   this file.
 
+- **Tempo-confidence direction and missing beats.** The selected octave's normalized onset
+  support is compared with the strongest alternative; a tracker-retained but weaker octave
+  gets zero confidence. A lone candidate has measured support, not default certainty; no
+  supported beat interval yields BPM 0 with an empty candidate list. Synthetic regressions
+  protect these semantics, but do not establish real material accuracy or calibration.
+
 ## Open
 
 Ordered by value per unit of effort.
