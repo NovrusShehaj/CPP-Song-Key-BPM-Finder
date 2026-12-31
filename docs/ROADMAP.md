@@ -60,7 +60,10 @@ Closed during the 2026-12 review, with tests:
 Ordered by value per unit of effort.
 
 1. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
-   on a pure tone, which is the documented ambiguity. Research backlog, not a v0.1 blocker.
+   on a pure tone, which is the documented ambiguity. **Researched** in
+   [docs/RELATIVE-KEY-RESEARCH.md](RELATIVE-KEY-RESEARCH.md): a gated tonic-triad tie-breaker was
+   measured against baseline over 99 generated fixtures and is a strict improvement there, but it
+   is not wired into the estimator yet. Adopting it is a separate, user-visible change.
 
 ### Resolved, kept for the record
 

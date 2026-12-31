@@ -42,6 +42,7 @@ Optional: `ffmpeg` for formats `soundfile` cannot decode (for example many MP3 f
   the project version
 - `CHANGELOG.md`: what changed in each release
 - `docs/ROADMAP.md`: open work and what is deliberately deferred
+- `docs/RELATIVE-KEY-RESEARCH.md`: measured notes on relative-major ambiguity
 
 ## Setup
 
@@ -101,7 +102,7 @@ runner also prints the code on stderr. Human-readable mode prints prose only.
 | `bpm_candidates` | Candidate tempi that were scored |
 | `bpm_confidence` | Uncalibrated gap between the top two tempo scores |
 | `key` | Best of 24 major/minor names |
-| `alternate_key` | Second-best key (relative-mode ambiguity is common) |
+| `alternate_key` | Second-best key (relative-mode ambiguity is common; measured in [docs/RELATIVE-KEY-RESEARCH.md](docs/RELATIVE-KEY-RESEARCH.md)) |
 | `key_score` | Cosine similarity of mean chroma to the KS profile |
 | `key_confidence` | Score gap to the second-best key; **not** a probability |
 | `sample_rate` | Native file rate from `soundfile.info` when available |
@@ -166,6 +167,15 @@ KEY_BPM_PYTHON=.venv/bin/python bash tests/integration_test.sh
 
 Fixtures are generated; see [samples/README.md](samples/README.md). Do not point
 docs or CI at a missing binary WAV.
+
+The relative-major experiment is a separate harness, not part of the pytest suite:
+
+```bash
+.venv/bin/python tests/relative_key_experiment.py
+```
+
+It regenerates its own fixtures and prints the before/after table recorded in
+[docs/RELATIVE-KEY-RESEARCH.md](docs/RELATIVE-KEY-RESEARCH.md).
 
 Optional sanitizer build (C++ runner only):
 
