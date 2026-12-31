@@ -39,7 +39,6 @@ generated fixtures, and the report says so.
 from __future__ import annotations
 
 import argparse
-import math
 import sys
 import wave
 from collections.abc import Callable
@@ -65,6 +64,19 @@ KEY_NAMES = list(PyBridge.KEY_NAMES)
 # is one of the findings this harness exists to show.
 BASS_FMIN_NOTE = "C2"
 BASS_N_OCTAVES = 2
+
+# Harmonic partials above the fundamental, in semitones, with relative gain.
+# These are the real partial series (2f, 3f, 4f, 5f -> 12, 19, 24, 28 semitones),
+# so a harmonic-folding variant has genuine overtones to fold. An earlier version
+# of this harness used 0/7/16/19, which is wrong twice over: 16 semitones is not
+# a partial, and 7 and 19 both land on the fifth.
+PARTIALS: tuple[tuple[float, float], ...] = (
+    (0.0, 1.0),  # fundamental
+    (12.0, 0.5),  # 2f, octave
+    (19.0, 0.3),  # 3f, octave + fifth
+    (24.0, 0.15),  # 4f, two octaves
+    (28.0, 0.08),  # 5f, two octaves + major third
+)
 
 
 @dataclass(frozen=True)
@@ -95,18 +107,19 @@ def _triad(root: int, mode: str) -> tuple[int, int, int]:
     return root % 12, third % 12, (root + 7) % 12
 
 
-def _write_frames(path: Path, samples: list[float]) -> Path:
+def _write_frames(path: Path, samples: np.ndarray) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
-    frames = bytearray()
-    for value in samples:
-        clipped = max(-1.0, min(1.0, value))
-        frames.extend(int(clipped * 32767.0).to_bytes(2, "little", signed=True))
+    frames = (np.clip(samples, -1.0, 1.0) * 32767.0).astype("<i2").tobytes()
     with wave.open(str(path), "w") as handle:
         handle.setnchannels(1)
         handle.setsampwidth(2)
         handle.setframerate(SAMPLE_RATE)
-        handle.writeframes(bytes(frames))
+        handle.writeframes(frames)
     return path
+
+
+def _sine(freq: float, t: np.ndarray, gain: float) -> np.ndarray:
+    return gain * np.sin(2.0 * np.pi * freq * t)
 
 
 def render_progression(
@@ -117,12 +130,19 @@ def render_progression(
     bars_per_chord: int = 1,
     repetitions: int = 2,
 ) -> Path:
-    """Render one chord per bar, root-position triad plus an explicit bass note.
+    """Render one chord per bar: a triad, plus an explicit bass note on the root.
 
     ``progression`` holds ``(root, mode, bass)`` per chord, where ``bass`` is
     the pitch class the bass voice plays. The bass sits two octaves below the
     triad and is given the largest single gain so a bass tie-breaker has
     something real to find.
+
+    The triad's upper voices are rendered with harmonics (see ``PARTIALS``), so
+    a harmonic-folding tie-breaker has overtones to fold. The bass note is a
+    pure sine at ``bass - 21`` semitones, i.e. A1..G#2, deliberately below the
+    C2-C4 window ``chroma_features`` reads as "bass" — otherwise the bass chroma
+    would mostly be a second copy of the triad and a bass variant would be
+    measuring the renderer rather than the heuristic.
     """
     seconds_per_beat = 60.0 / bpm
     bar_seconds = 4.0 * seconds_per_beat
@@ -130,52 +150,63 @@ def render_progression(
     total_seconds = chord_seconds * len(progression) * repetitions
     beat_frames = int(SAMPLE_RATE * seconds_per_beat)
 
-    samples: list[float] = []
-    for index in range(int(SAMPLE_RATE * total_seconds)):
-        t = index / SAMPLE_RATE
-        root, mode, bass = progression[int(t / chord_seconds) % len(progression)]
-        value = 0.0
+    t = np.arange(int(SAMPLE_RATE * total_seconds)) / SAMPLE_RATE
+    chord_index = ((t / chord_seconds).astype(int)) % len(progression)
+
+    value = np.zeros_like(t)
+    for slot, (root, mode, bass) in enumerate(progression):
+        mask = chord_index == slot
+        if not mask.any():
+            continue
+        segment = np.zeros(int(mask.sum()))
+        segment_t = t[mask]
         for pitch_class in _triad(root, mode):
-            value += 0.6 * math.sin(2.0 * math.pi * _hz(pitch_class - 9) * t)
-            value += 0.8 * math.sin(2.0 * math.pi * _hz(pitch_class - 21) * t)
-        value += 1.4 * math.sin(2.0 * math.pi * _hz(bass - 21) * t)
-        value /= 3.0
-        phase = (t % chord_seconds) / chord_seconds
-        value *= 0.32 * (0.55 + 0.45 * math.cos(2.0 * math.pi * phase))
-        if index % beat_frames < int(0.03 * SAMPLE_RATE):
-            decay = 1.0 - (index % beat_frames) / max(int(0.03 * SAMPLE_RATE), 1)
-            value += 0.10 * decay * math.sin(2.0 * math.pi * _hz(bass - 21) * t)
-        samples.append(value)
-    return _write_frames(path, samples)
+            for offset, weight in PARTIALS:
+                segment += _sine(_hz(pitch_class - 9 + offset), segment_t, 0.6 * weight)
+        segment += _sine(_hz(bass - 21), segment_t, 1.4)
+        value[mask] = segment
+
+    value /= 3.0
+    phase = (t % chord_seconds) / chord_seconds
+    value *= 0.32 * (0.55 + 0.45 * np.cos(2.0 * np.pi * phase))
+    beat_pos = np.arange(t.size) % beat_frames
+    kick = np.clip(1.0 - beat_pos / max(int(0.03 * SAMPLE_RATE), 1), 0.0, 1.0)
+    value += 0.10 * kick * np.sin(2.0 * np.pi * _hz(-30) * t)
+    return _write_frames(path, value)
 
 
-def render_triad(path: Path, root: int, mode: str, inversion: str, *, bpm: float = 120.0) -> Path:
+def render_triad(
+    path: Path, root: int, mode: str, inversion: str, *, bpm: float = 120.0
+) -> Path:
     """Render a sustained triad with a chosen note doubled in the bass.
 
     The triad's pitch classes never change between inversions, so a result that
-    differs by inversion is bass evidence winning over harmony evidence.
+    differs by inversion is bass evidence winning over harmony evidence. As in
+    ``render_progression``, the upper voices carry harmonics and the bass note
+    is a pure sine below the analysis window.
     """
     third, fifth = root + (4 if mode == "major" else 3), root + 7
     bass_offset = {"root": 0, "third": third - root, "fifth": fifth - root}[inversion]
-    triad_freqs = [_hz(pitch - 9) for pitch in (root, third, fifth)]
-    bass_freq = _hz(root + bass_offset - 21)
-    beat_frames = int(SAMPLE_RATE * 60.0 / bpm)
 
-    samples: list[float] = []
-    for index in range(int(SAMPLE_RATE * 12.0)):
-        t = index / SAMPLE_RATE
-        value = 1.2 * math.sin(2.0 * math.pi * bass_freq * t)
-        value += sum(math.sin(2.0 * math.pi * freq * t) for freq in triad_freqs)
-        value *= 0.32 * (0.55 + 0.45 * max(0.0, math.cos(2.0 * math.pi * (bpm / 60.0) * t)))
-        if index % beat_frames < int(0.04 * SAMPLE_RATE):
-            decay = 1.0 - (index % beat_frames) / max(int(0.04 * SAMPLE_RATE), 1)
-            value += 0.45 * decay * math.sin(2.0 * math.pi * 55.0 * t)
-        samples.append(value)
-    return _write_frames(path, samples)
+    t = np.arange(int(SAMPLE_RATE * 12.0)) / SAMPLE_RATE
+    value = _sine(_hz(root + bass_offset - 21), t, 1.2)
+    for pitch_class in (root, third, fifth):
+        for offset, weight in PARTIALS:
+            value += _sine(_hz(pitch_class - 9 + offset), t, weight)
+    value *= 0.32 * (0.55 + 0.45 * np.maximum(0.0, np.cos(2.0 * np.pi * (bpm / 60.0) * t)))
+    beat_frames = int(SAMPLE_RATE * 60.0 / bpm)
+    beat_pos = np.arange(t.size) % beat_frames
+    decay = np.clip(1.0 - beat_pos / max(int(0.04 * SAMPLE_RATE), 1), 0.0, 1.0)
+    value += 0.45 * decay * _sine(55.0, t, 1.0)
+    return _write_frames(path, value)
 
 
 def chroma_features(path: Path) -> tuple[np.ndarray, np.ndarray]:
-    """Mean chroma and mean low-register chroma for one file."""
+    """Mean chroma and mean low-register chroma for one file.
+
+    The same ``tuning`` estimate is applied to both CQTs. Passing it to only one
+    would bias the bass variants on any audio that is not perfectly in tune.
+    """
     y, sr = librosa.load(str(path), sr=SAMPLE_RATE, mono=True)
     tuning = float(librosa.estimate_tuning(y=y, sr=sr, n_fft=PyBridge.N_FFT))
     chroma = librosa.feature.chroma_cqt(
@@ -185,6 +216,7 @@ def chroma_features(path: Path) -> tuple[np.ndarray, np.ndarray]:
         y=y,
         sr=sr,
         hop_length=HOP_LENGTH,
+        tuning=tuning,
         fmin=librosa.note_to_hz(BASS_FMIN_NOTE),
         n_octaves=BASS_N_OCTAVES,
     )
@@ -202,6 +234,9 @@ def build_corpus(root_dir: Path) -> list[Case]:
         cases.append(Case("keyed", truth, chroma, bass))
 
     for tonic in range(12):
+        # Tonic-dominant loops: the tonic chord opens and closes the cycle, so it
+        # is both the most frequent chord and the one the ear resolves to. This
+        # is the easy case for a tonic-emphasis tie-breaker.
         major = [
             (tonic, "major", tonic),
             ((tonic + 5) % 12, "major", (tonic + 5) % 12),
@@ -222,6 +257,31 @@ def build_corpus(root_dir: Path) -> list[Case]:
             )
             chroma, bass = chroma_features(path)
             cases.append(Case("relative-pair", f"{KEY_NAMES[tonic]} {mode}", chroma, bass))
+
+    for tonic in range(12):
+        # Axis loops: vi-IV-I-V in the major reading, i-VI-III-VII in the relative
+        # minor reading. Same four chords, same pitch classes, and the tonic is
+        # NOT the most frequent chord in either reading. This is the corpus that
+        # can falsify a tonic-emphasis gate instead of confirming it.
+        axis_major = [
+            ((tonic + 9) % 12, "minor", (tonic + 9) % 12),
+            ((tonic + 5) % 12, "major", (tonic + 5) % 12),
+            (tonic, "major", tonic),
+            ((tonic + 7) % 12, "major", (tonic + 7) % 12),
+        ]
+        axis_minor = [
+            (tonic, "minor", tonic),
+            ((tonic + 8) % 12, "major", (tonic + 8) % 12),
+            ((tonic + 3) % 12, "major", (tonic + 3) % 12),
+            ((tonic + 10) % 12, "major", (tonic + 10) % 12),
+        ]
+        for mode, progression in (("major", axis_major), ("minor", axis_minor)):
+            path = render_progression(
+                root_dir / "axis" / f"{KEY_NAMES[tonic]}_{mode}.wav".replace("#", "s"),
+                progression,
+            )
+            chroma, bass = chroma_features(path)
+            cases.append(Case("axis", f"{KEY_NAMES[tonic]} {mode}", chroma, bass))
 
     for tonic in range(12):
         for mode in ("major", "minor"):
@@ -266,15 +326,16 @@ def bass_weighted(weight: float) -> Callable[[Case], str]:
 
 
 def harmonic_weighted(case: Case) -> str:
-    """Fold each pitch class's harmonics back onto its fundamental, then score.
+    """Fold each pitch class's partials back onto its fundamental, then score.
 
-    A tone at C also puts energy at G and E, which is what makes a bare triad
-    look like a richer chord. Rolling the spectrum down before correlating is
-    the standard way to undo that.
+    A tone at C also puts energy at G, E and Bb, which is what makes a bare triad
+    look like a richer chord. Rolling the spectrum down before correlating is the
+    standard way to undo that. The renderers synthesize real partials
+    (``PARTIALS``), so this variant has something to fold.
     """
     folded = np.zeros(12, dtype=float)
-    for offset, weight in ((0, 1.0), (7, 0.5), (16, 0.25), (19, 0.25)):
-        folded += weight * np.roll(PyBridge._normalize(case.chroma), -offset)
+    for offset, weight in PARTIALS:
+        folded += weight * np.roll(PyBridge._normalize(case.chroma), -int(offset))
     return _ks(folded)[0]
 
 
@@ -339,7 +400,7 @@ VARIANTS: list[tuple[str, Callable[[Case], str]]] = [
     ("tonic-triad +0.05", lambda case: tonic_triad_gate(case, margin=0.05)),
 ]
 
-CORPORA = ("keyed", "relative-pair", "inversions")
+CORPORA = ("keyed", "relative-pair", "axis", "inversions")
 
 
 def score(predict: Callable[[Case], str], cases: list[Case]) -> tuple[int, int, int]:

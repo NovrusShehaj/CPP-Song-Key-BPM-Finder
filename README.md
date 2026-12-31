@@ -175,7 +175,9 @@ The relative-major experiment is a separate harness, not part of the pytest suit
 ```
 
 It regenerates its own fixtures and prints the before/after table recorded in
-[docs/RELATIVE-KEY-RESEARCH.md](docs/RELATIVE-KEY-RESEARCH.md).
+[docs/RELATIVE-KEY-RESEARCH.md](docs/RELATIVE-KEY-RESEARCH.md). CI re-runs it and fails if that
+table goes stale. It reads `PyBridge._estimate_key` and `PyBridge._normalize` directly, so
+renaming either private helper breaks it.
 
 Optional sanitizer build (C++ runner only):
 

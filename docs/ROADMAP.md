@@ -61,9 +61,12 @@ Ordered by value per unit of effort.
 
 1. **Relative-major disambiguation.** The KS profiles put the runner-up within ~0.04 of the winner
    on a pure tone, which is the documented ambiguity. **Researched** in
-   [docs/RELATIVE-KEY-RESEARCH.md](RELATIVE-KEY-RESEARCH.md): a gated tonic-triad tie-breaker was
-   measured against baseline over 99 generated fixtures and is a strict improvement there, but it
-   is not wired into the estimator yet. Adopting it is a separate, user-visible change.
+   [docs/RELATIVE-KEY-RESEARCH.md](RELATIVE-KEY-RESEARCH.md) over 123 generated fixtures: bass
+   weighting and a tonic-triad gate are both rejected, because each only wins on fixtures that
+   assume its own hypothesis. Harmonic folding helps on a different error class (mediant triads
+   reported as the key) and is worth its own item. The relative-major confusion survives on
+   progressions where the tonic is not the most-sounded chord, and needs labeled real audio
+   before another tie-breaker is worth measuring.
 
 ### Resolved, kept for the record
 
