@@ -156,6 +156,7 @@ def test_format_human_readable_includes_all_fields_and_the_unvalidated_caveat():
     result = {
         "bpm": 120.0,
         "bpm_candidates": [60.0, 120.0, 240.0],
+        "bpm_confidence": 0.1,
         "key": "A minor",
         "alternate_key": "C major",
         "key_score": 0.91234,
@@ -167,6 +168,10 @@ def test_format_human_readable_includes_all_fields_and_the_unvalidated_caveat():
     text = PyBridge._format_human_readable(result)
     assert "BPM: 120.00" in text
     assert "BPM candidates: 60.00, 120.00, 240.00" in text
+    assert "BPM confidence: 0.1000 (unvalidated)" in text
+    result.update(bpm=0.0, bpm_candidates=[], bpm_confidence=0.0)
+    assert "BPM: not detected" in PyBridge._format_human_readable(result)
+    assert "BPM candidates: none" in PyBridge._format_human_readable(result)
     assert "Key: A minor" in text
     assert "Alternate key: C major" in text
     assert "Key score: 0.9123" in text
@@ -251,3 +256,59 @@ def test_analyze_audio_on_sample(am_120_wav: Path):
     assert result["duration_seconds"] > 0
     assert result["alternate_key"]
     assert "bpm_candidates" in result
+
+
+
+@pytest.mark.parametrize(
+    ("scores", "selected", "expected"),
+    [
+        ([0.92, 0.88], 1, 0.0),
+        ([0.8, 0.4], 0, 0.4),
+        ([0.8, 0.8], 0, 0.0),
+        ([0.0], 0, 0.0),
+        ([0.12], 0, 0.12),
+        ([float("nan"), 0.8], 0, 0.0),
+        ([2.0, -0.5], 0, 1.0),
+        ([], 0, 0.0),
+    ],
+)
+def test_tempo_confidence_tracks_selected_periodic_evidence(scores, selected, expected):
+    assert PyBridge._tempo_confidence(scores, selected) == pytest.approx(expected)
+
+
+@pytest.mark.parametrize(
+    ("tempo", "beats"),
+    [
+        (np.array([0.0]), np.array([], dtype=int)),
+        (np.array([np.nan]), np.array([2, 10])),
+        (np.array([np.inf]), np.array([2, 10])),
+        (np.array([]), np.array([2, 10])),
+        (120.0, np.array([2])),
+    ],
+)
+def test_missing_tempo_evidence_never_claims_confidence(monkeypatch, tempo, beats):
+    monkeypatch.setattr(PyBridge.librosa.beat, "beat_track", lambda **kwargs: (tempo, beats))
+    assert PyBridge._select_bpm(np.zeros(1024), 22050) == (0.0, [], 0.0)
+
+
+def test_selected_octave_not_alternate_controls_reported_confidence(monkeypatch):
+    monkeypatch.setattr(
+        PyBridge.librosa.beat, "beat_track", lambda **kwargs: (np.array([120.0]), np.array([2, 24, 46]))
+    )
+    monkeypatch.setattr(PyBridge.librosa.onset, "onset_strength", lambda **kwargs: np.tile([0.0, 1.0], 50))
+    monkeypatch.setattr(PyBridge, "_refine_bpm_from_ac", lambda *args: 120.0)
+    monkeypatch.setattr(PyBridge, "_score_tempo_ac", lambda ac, sr, bpm, hop: {60.0: 0.92, 120.0: 0.88}[bpm])
+    bpm, candidates, confidence = PyBridge._select_bpm(np.zeros(1024), 22050)
+    assert bpm == 120.0  # a slightly stronger half-time score must not flip tracker octave
+    assert candidates == [60.0, 120.0]
+    assert confidence == 0.0  # the selected octave did not win on the measured evidence
+
+
+
+@pytest.mark.parametrize("onset", [np.zeros(32), np.ones(32), np.array([0.0, np.nan])])
+def test_no_rhythmic_variation_yields_no_estimate(monkeypatch, onset):
+    monkeypatch.setattr(
+        PyBridge.librosa.beat, "beat_track", lambda **kwargs: (120.0, np.array([2, 24]))
+    )
+    monkeypatch.setattr(PyBridge.librosa.onset, "onset_strength", lambda **kwargs: onset)
+    assert PyBridge._select_bpm(np.zeros(1024), 22050) == (0.0, [], 0.0)

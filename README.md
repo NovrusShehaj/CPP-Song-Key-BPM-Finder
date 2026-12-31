@@ -97,9 +97,9 @@ runner also prints the code on stderr. Human-readable mode prints prose only.
 | Field | Meaning |
 |---|---|
 | `ok` | Always `true` on success. Failure payloads set it to `false`, so `payload.get("ok")` is a safe discriminator |
-| `bpm` | Selected tempo after local onset-period refinement and ½×/1×/2× octave fold in 56–200 BPM |
-| `bpm_candidates` | Candidate tempi that were scored |
-| `bpm_confidence` | Uncalibrated gap between the top two tempo scores |
+| `bpm` | Selected tempo after refinement and ½×/1×/2× octave fold, or 0 when the tracker finds no supported beat interval |
+| `bpm_candidates` | Candidate tempi that were scored; empty when no beat interval is detected |
+| `bpm_confidence` | Nonnegative normalized onset-autocorrelation support of the selected candidate minus the strongest alternate (0–1); **not** a probability |
 | `key` | Best of 24 major/minor names |
 | `alternate_key` | Second-best key (relative-mode ambiguity is common) |
 | `key_score` | Cosine similarity of mean chroma to the KS profile |
@@ -115,8 +115,10 @@ The three limit fields echo the values the bridge actually enforced, so a caller
 enforcement produced a rejection without reading the limits table. The C++ runner enforces
 `KEY_BPM_MAX_BYTES` before it spawns Python; these report the Python side's view of all three.
 
-Human mode also prints `low|medium|high` confidence labels. Those cutovers are
-temporary and **unvalidated**.
+Human mode prints an unvalidated BPM confidence and `low|medium|high` key-confidence labels.
+A tracker-preferred octave can be returned even when another octave scores slightly higher,
+but that result gets zero BPM confidence. A lone candidate gets its measured periodic support,
+not certainty. These are uncalibrated heuristics, not estimates of real-world accuracy.
 
 ## Limits and safety
 

@@ -36,6 +36,7 @@ def test_keyed_corpus(generated_dir: Path, name: str, expected_key: str, expecte
     result = PyBridge.analyze_audio(str(path))
     assert result["key"] == expected_key
     assert abs(result["bpm"] - expected_bpm) <= bpm_tol
+    assert 0.0 <= result["bpm_confidence"] <= 1.0
     assert result["analysis_sample_rate"] == 22050
     assert result["alternate_key"]
 
@@ -51,3 +52,4 @@ def test_tempo_fold_corpus(generated_dir: Path, name: str, expected_bpm: float, 
     path = write_named_fixture(generated_dir / f"{name}.wav", name)
     result = PyBridge.analyze_audio(str(path))
     assert abs(result["bpm"] - expected_bpm) <= bpm_tol
+    assert 0.0 <= result["bpm_confidence"] <= 1.0

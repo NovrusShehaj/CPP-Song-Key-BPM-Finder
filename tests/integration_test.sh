@@ -43,6 +43,11 @@ bpm = float(payload["bpm"])
 if bpm < 117 or bpm > 123:
     raise SystemExit(f"Expected BPM in [117, 123], got {bpm}")
 
+if bpm not in payload["bpm_candidates"]:
+    raise SystemExit("Selected tempo missing from scored candidates")
+if not 0.0 <= float(payload["bpm_confidence"]) <= 1.0:
+    raise SystemExit(f"Expected finite BPM confidence in [0, 1], got {payload['bpm_confidence']!r}")
+
 if int(payload.get("analysis_sample_rate", 0)) != 22050:
     raise SystemExit(
         f"Expected analysis_sample_rate 22050, got {payload.get('analysis_sample_rate')!r}"
